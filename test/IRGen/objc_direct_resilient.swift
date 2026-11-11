@@ -6,10 +6,15 @@
 
 // RUN: %empty-directory(%t)
 // RUN: %target-swift-frontend -emit-ir -enable-library-evolution \
-// RUN:   -module-name Lib -enable-experimental-feature ObjCDirect \
+// RUN:   -module-name Lib -package-name P -enable-experimental-feature ObjCDirect \
 // RUN:   -validate-tbd-against-ir=all -emit-tbd -emit-tbd-path %t/Lib.tbd \
 // RUN:   -tbd-install_name Lib %s | %FileCheck %s
 // RUN: %llvm-nm %t/Lib.tbd | %FileCheck %s --check-prefix=TBD
+
+// -enable-testing exports internal Swift symbols, but not the direct symbol.
+// RUN: %target-swift-frontend -emit-ir -enable-library-evolution \
+// RUN:   -module-name Lib -package-name P -enable-experimental-feature ObjCDirect \
+// RUN:   -enable-testing -validate-tbd-against-ir=all %s -o /dev/null
 
 import Foundation
 
@@ -24,4 +29,17 @@ public class R: NSObject {
   // TBD-NOT: -[R ]D
   @objcDirect public var a = 0
   @objcDirect public var b = 0
+}
+
+// IRGen exports the direct symbol only for a public access scope.
+// TBD-NOT: -[S {{pkg|inlinable|hidden|setCount:}}]D
+// TBD-NOT: -[PackageClass f]D
+public class S: NSObject {
+  @objcDirect package func pkg() {}
+  @objcDirect @usableFromInline internal func inlinable() {}
+  @objcDirect internal func hidden() {}
+  @objcDirect public package(set) var count = 0
+}
+package class PackageClass: NSObject {
+  @objcDirect public func f() {}
 }

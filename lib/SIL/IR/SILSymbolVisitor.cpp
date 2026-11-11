@@ -565,10 +565,12 @@ public:
     }
 
     // A direct method has no method-list entry, but IRGen exports its foreign
-    // thunk as the direct symbol, so the TBD must list it to match the IR.
-    // addFunction() drops non-exported ones. isObjC() skips _read and _modify,
+    // thunk as the direct symbol if its access scope is public, e.g. not for
+    // 'package' or '@usableFromInline'. isObjC() skips _read and _modify,
     // which ObjC can't call.
     if (AFD->isObjCDirect() && AFD->isObjC()) {
+      if (!AFD->getFormalAccessScope().isPublic())
+        return;
       if (isa<ConstructorDecl>(AFD))
         addFunction(
             SILDeclRef(AFD, SILDeclRef::Kind::Initializer, /*isForeign=*/true));
