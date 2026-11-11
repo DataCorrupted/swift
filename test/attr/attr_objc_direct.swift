@@ -1,7 +1,8 @@
 // REQUIRES: objc_interop
 // REQUIRES: swift_feature_ObjCDirect
 
-// RUN: %target-typecheck-verify-swift -enable-experimental-feature ObjCDirect
+// RUN: %target-typecheck-verify-swift -enable-experimental-feature ObjCDirect \
+// RUN:   -verify-ignore-unrelated
 
 import Foundation
 
@@ -419,6 +420,16 @@ class ProtocolSelectors: NSObject {
   // expected-error@-1 {{instance method 'same' cannot be '@objcDirect': its Objective-C selector 'isEqual:' is a requirement of protocol 'NSObjectProtocol', and a method that implements a protocol requirement cannot be direct}}
 
   @objc(hashValueForDisplay) @objcDirect final func displayHash() -> Int { 0 }
+}
+
+// The SDK's classes already have these selectors.
+extension NSMutableArray {
+  @objcDirect func removeAllObjects() {}
+  // expected-error@-1 {{method 'removeAllObjects()' with Objective-C selector 'removeAllObjects' conflicts with previous declaration with the same Objective-C selector}}
+}
+extension NSString {
+  @objc(lowercaseString) @objcDirect func pxLower() -> String { "" }
+  // expected-error@-1 {{method 'pxLower()' with Objective-C selector 'lowercaseString' conflicts with getter for 'lowercased' with the same Objective-C selector}}
 }
 
 class Subscripts: NSObject {

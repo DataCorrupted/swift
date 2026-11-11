@@ -2807,11 +2807,20 @@ static bool hasCustomObjCName(Decl *D) {
   return false;
 }
 
+/// Returns true if \p decl is written '@objcDirect', even if a check rejected
+/// the attribute, otherwise false.
+static bool isWrittenObjCDirect(const ValueDecl *decl) {
+  if (auto *accessor = dyn_cast<AccessorDecl>(decl))
+    decl = accessor->getStorage();
+  return decl->getAttrs().hasAttribute<ObjCDirectAttr>(/*AllowInvalid=*/true);
+}
+
 /// Retrieve the methods involved in a specific Objective-C selector
 /// conflict. The list will be sorted so that the first method is the "best" one
 /// and the others can be diagnosed as conflicts with that one.
 static TinyPtrVector<AbstractFunctionDecl *>
-getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict) {
+getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict,
+                           SourceFile &sf) {
   // Look up all methods involved in the conflict.
   auto methods = conflict.typeDecl->lookupDirect(conflict.selector,
                                                  conflict.isInstanceMethod);
@@ -2847,6 +2856,21 @@ getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict) {
     }
 
     return false;
+  });
+
+  // Another module's member that this file can't see, e.g. an internal one in
+  // a binary module, clashes only through the method list: not if it's direct,
+  // and not with a direct member.
+  auto *module = sf.getParentModule();
+  bool allDirect = llvm::all_of(methods, [&](AbstractFunctionDecl *afd) {
+    return afd->getModuleContext() != module || isWrittenObjCDirect(afd);
+  });
+  llvm::erase_if(methods, [&](AbstractFunctionDecl *afd) {
+    bool isHidden =
+        afd->getModuleContext() != module && !afd->isAccessibleFrom(&sf);
+    if (isHidden && afd->isObjCDirect())
+      return true;
+    return allDirect && isHidden;
   });
 
   // Sort the conflicting methods from the "strongest" claim to the "weakest".
@@ -2918,7 +2942,7 @@ bool swift::diagnoseObjCMethodConflicts(SourceFile &sf) {
                                 TinyPtrVector<AbstractFunctionDecl *>>;
   llvm::SmallVector<ConflictSet, 4> conflictSets;
   for (auto conflict : sf.ObjCMethodConflicts) {
-    auto methods = getObjCMethodConflictDecls(conflict);
+    auto methods = getObjCMethodConflictDecls(conflict, sf);
     if (methods.size() < 2)
       continue;
     conflictSets.emplace_back(conflict, methods);

@@ -2369,9 +2369,17 @@ NominalTypeDecl::lookupDirect(ObjCSelector selector, bool isInstance) {
   auto &stored = (*ObjCMethodLookup)[{selector, isInstance}];
   ASTContext &ctx = getASTContext();
   if (ctx.getCurrentGeneration() > stored.Generation) {
+    // Loading can record other selectors in this table, e.g. a property's
+    // setter, which can move its entries, so load into a copy.
+    auto methods = stored.Methods;
     ctx.loadObjCMethods(this, selector, isInstance, stored.Generation,
-                        stored.Methods);
-    stored.Generation = ctx.getCurrentGeneration();
+                        methods);
+    auto &updated = (*ObjCMethodLookup)[{selector, isInstance}];
+    for (auto *method : methods)
+      if (!llvm::is_contained(updated.Methods, method))
+        updated.Methods.push_back(method);
+    updated.Generation = ctx.getCurrentGeneration();
+    return updated.Methods;
   }
 
   return stored.Methods;
@@ -2430,6 +2438,16 @@ void NominalTypeDecl::recordObjCMethod(AbstractFunctionDecl *method,
 
   // Record the method.
   bool isInstanceMethod = method->isObjCInstanceMethod();
+
+  // Load the imported and deserialized methods with this selector first, so a
+  // direct member's conflict with one is noticed even if nothing looked it up
+  // yet. Only a class from another module has any.
+  // TODO: We could load them for a plain '@objc' method too, but that would
+  // turn clashes that compile today into errors.
+  if (method->isObjCDirect() && method->getParentSourceFile() &&
+      getParentModule() != method->getParentModule())
+    (void)lookupDirect(selector, isInstanceMethod);
+
   auto &vec = (*ObjCMethodLookup)[{selector, isInstanceMethod}].Methods;
 
   // Check whether we have a duplicate. This only checks more than one

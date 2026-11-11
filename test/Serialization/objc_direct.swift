@@ -24,6 +24,15 @@
 // RUN: %target-swift-frontend -typecheck -verify \
 // RUN:   -I %t/plain -enable-experimental-feature ObjCDirect %t/Client.swift
 
+/// With '@testable import', the library's internal members are visible too.
+// RUN: %empty-directory(%t/testable)
+// RUN: %target-swift-frontend -emit-module -o %t/testable/DirectLib.swiftmodule \
+// RUN:   -module-name DirectLib -enable-experimental-feature ObjCDirect \
+// RUN:   -enable-testing %t/DirectLib.swift
+// RUN: %target-swift-frontend -typecheck -verify -I %t/testable -D TESTABLE \
+// RUN:   -verify-additional-prefix direct- -verify-additional-prefix testable- \
+// RUN:   -enable-experimental-feature ObjCDirect %t/Client.swift
+
 //--- DirectLib.swift
 
 import Foundation
@@ -49,9 +58,22 @@ import Foundation
   @objcDirect public convenience init(twice: Int) { self.init(value: twice * 2) }
 }
 
+// The client reuses these selectors.
+@objc public class Shared: NSObject {
+  @objc public func pub() {}
+  @objc func hiddenObjC() {}
+  @objcDirect final func hiddenDirect() {}
+  @objc private func secretObjC() {}
+}
+
 //--- Client.swift
 
+import Foundation
+#if TESTABLE
+@testable import DirectLib
+#else
 import DirectLib
+#endif
 
 extension DirectGreeter: @retroactive Greeter {}
 // expected-direct-error@-1 {{cannot satisfy a requirement of '@objc' protocol 'Greeter' because it is a direct method}}
@@ -68,4 +90,19 @@ class Kid: DirectWidget {
   // expected-direct-error@-1 {{initializer overrides an '@objcDirect' initializer}}
   // expected-direct-note@DirectLib.DirectWidget.init:2 {{overridden declaration is here}}
   override init(value: Int) { super.init(value: value) }
+}
+
+// A direct member clashes with another module's member only if this file can
+// see it.
+extension Shared {
+  @objcDirect func pub() {}
+  // expected-error@-1 {{method 'pub()' with Objective-C selector 'pub' conflicts with previous declaration with the same Objective-C selector}}
+  // expected-note@DirectLib.Shared.pub:2 {{'pub()' previously declared here}}
+  @objcDirect func hiddenObjC() {}
+  // expected-testable-error@-1 {{method 'hiddenObjC()' with Objective-C selector 'hiddenObjC' conflicts with previous declaration with the same Objective-C selector}}
+  // expected-testable-note@DirectLib.Shared.hiddenObjC:2 {{'hiddenObjC()' previously declared here}}
+  @objcDirect func hiddenDirect() {}
+  // expected-testable-error@-1 {{method 'hiddenDirect()' with Objective-C selector 'hiddenDirect' conflicts with previous declaration with the same Objective-C selector}}
+  // expected-testable-note@DirectLib.Shared.hiddenDirect:2 {{'hiddenDirect()' previously declared here}}
+  @objcDirect func secretObjC() {}
 }
