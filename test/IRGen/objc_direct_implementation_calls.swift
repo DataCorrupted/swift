@@ -48,6 +48,13 @@ typedef struct { long a, b, c; } Triple;
 - (long)extra __attribute__((objc_direct));
 @end
 
+@protocol Marker
+@end
+
+@interface Calc (Marked) <Marker>
+- (long)marked __attribute__((objc_direct));
+@end
+
 NS_ASSUME_NONNULL_END
 
 //--- impl.swift
@@ -70,6 +77,14 @@ import Foundation
 
 @objc(Extra) @implementation extension Calc {
   @objcDirect func extra() -> Int { 7 }
+}
+
+// Direct members leave nothing in 'Extra''s lists, so it's left out, but
+// 'Marked' still lists the header's protocol.
+// ABSENT-NOT: @"_CATEGORY_Calc_$_Extra"
+// CHECK: @"_CATEGORY_Calc_$_Marked" = {{.*}}@"_CATEGORY_PROTOCOLS_Calc_$_Marked"
+@objc(Marked) @implementation extension Calc {
+  @objcDirect func marked() -> Int { 8 }
 }
 
 // CHECK-LABEL: define {{.*}}@"$s1M3useyyF"()

@@ -6175,7 +6175,22 @@ void IRGenModule::emitNestedTypeDecls(DeclRange members) {
 static bool shouldEmitCategory(IRGenModule &IGM, ExtensionDecl *ext) {
   if (ext->isObjCImplementation()) {
     assert(!ext->getObjCCategoryName().empty());
-    return true;
+    // Emit the category even if it's empty, but not if its members are direct
+    // and nothing else goes in its lists, as Clang does. Its protocols come
+    // from the header.
+    // TODO: We could leave out every empty category, as Clang does, but that
+    // would change '@objc @implementation' code without direct members.
+    auto isDirect = [](Decl *member) {
+      auto *value = dyn_cast<ValueDecl>(member);
+      return value && value->isObjCDirect();
+    };
+    if (llvm::none_of(ext->getAllMembers(), isDirect))
+      return true;
+    for (auto *interface : ext->getAllImplementedObjCDecls())
+      if (!cast<IterableDeclContext>(interface)
+               ->getLocalConformances(ConformanceLookupKind::OnlyExplicit)
+               .empty())
+        return true;
   }
 
   for (auto conformance : ext->getLocalConformances()) {
