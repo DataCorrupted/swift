@@ -4748,6 +4748,53 @@ void AttributeChecker::visitDynamicReplacementAttr(DynamicReplacementAttr *attr)
     return;
   }
 
+  // The ObjC runtime installs the replacement of an '@objc' original as a
+  // method-list entry, which a direct member doesn't get, and a call to a
+  // direct original never looks it up.
+  if (original->isObjC()) {
+    if (replacement->isObjCDirect()) {
+      diagnose(attr->getLocation(), diag::objc_direct_dynamic_replacement,
+               replacement);
+      attr->setInvalid();
+      return;
+    }
+    bool replacesDirect = original->isObjCDirectDispatched();
+    unsigned kind = isa<ConstructorDecl>(original);
+    // A header property or subscript can have just one direct accessor, and a
+    // replacement can replace just one, e.g. a get-only replacement.
+    if (auto *storage = dyn_cast<AbstractStorageDecl>(original)) {
+      auto *replacementStorage = dyn_cast<AbstractStorageDecl>(replacement);
+      bool allDirect = true;
+      replacesDirect = false;
+      for (auto accessorKind : {AccessorKind::Get, AccessorKind::Set}) {
+        auto *accessor = storage->getOpaqueAccessor(accessorKind);
+        if (!accessor)
+          continue;
+        bool direct = accessor->isObjCDirectDispatched();
+        // A subscript's Clang node is its getter's, so ask the setter's own.
+        if (isa<SubscriptDecl>(storage))
+          if (auto *method = dyn_cast_or_null<clang::ObjCMethodDecl>(
+                  accessor->getClangDecl()))
+            direct = method->isDirectMethod();
+        allDirect &= direct;
+        if (direct && (!replacementStorage ||
+                       replacementStorage->getOpaqueAccessor(accessorKind)))
+          replacesDirect = true;
+      }
+      kind = allDirect ? 2 : 3;
+    }
+    if (replacesDirect) {
+      bool isError = original->isObjCDirectFeatureEnabled();
+      diagnose(attr->getLocation(), diag::dynamic_replacement_of_objc_direct,
+               original, kind)
+          .limitBehaviorIf(!isError, DiagnosticBehavior::Warning);
+      if (isError) {
+        attr->setInvalid();
+        return;
+      }
+    }
+  }
+
   if (original->isObjC() && !replacement->isObjC()) {
     diagnose(attr->getLocation(),
              diag::dynamic_replacement_replacement_not_objc_dynamic,

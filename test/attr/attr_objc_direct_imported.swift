@@ -28,10 +28,34 @@ import Foundation
   @objcDirect public var q: Int = 0
 }
 
+//--- module.modulemap
+
+module PartlyDirect {
+  header "PartlyDirect.h"
+}
+
+//--- PartlyDirect.h
+
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+@interface PDWidget : NSObject
+- (instancetype)init NS_DESIGNATED_INITIALIZER;
+- (instancetype)initWithLevel:(NSInteger)level __attribute__((objc_direct));
+// Only the getter is direct.
+@property (nonatomic) NSInteger level;
+- (NSInteger)level __attribute__((objc_direct));
+// Only the setter is direct.
+@property (nonatomic) NSInteger limit;
+- (void)setLimit:(NSInteger)limit __attribute__((objc_direct));
+@end
+NS_ASSUME_NONNULL_END
+
 //--- main.swift
 
 import Foundation
 import Lib
+import PartlyDirect
 
 func nameOnlyUses(_ bar: Bar) {
   _ = NSStringFromSelector(#selector(getter: Bar.directProperty))
@@ -84,6 +108,22 @@ extension Bar: HasOptionalMethod {}
 // expected-enabled-error@-1 {{instance method 'directMethod2()' cannot satisfy a requirement of '@objc' protocol 'HasOptionalMethod' because it is a direct method}}
 extension Bar: RequiresProperty {}
 // expected-enabled-error@-1 {{property 'directProperty' cannot satisfy a requirement of '@objc' protocol 'RequiresProperty' because it is direct}}
+
+// Every call to a direct method bypasses the replacement.
+extension Bar {
+  @_dynamicReplacement(for: directMethod()) func replaceDirect() -> String! { nil }
+  // expected-enabled-error@-1 {{instance method 'directMethod()' cannot be dynamically replaced because it is a direct method}}
+}
+extension PDWidget {
+  @_dynamicReplacement(for: init(level:)) convenience init(replacing level: Int) { self.init() }
+  // expected-enabled-error@-1 {{initializer 'init(level:)' cannot be dynamically replaced because it is a direct initializer}}
+
+  @_dynamicReplacement(for: level) var newLevel: Int { get { 0 } set {} }
+  // expected-enabled-error@-1 {{property 'level' cannot be dynamically replaced because it is partly direct}}
+
+  // Replaces only the getter, which isn't direct.
+  @_dynamicReplacement(for: limit) var newLimit: Int { 0 }
+}
 
 // A Swift '@objcDirect' member of another module.
 func libraryUses() {

@@ -43,6 +43,23 @@ class DirectGreeter: NSObject, Greeter {
   func wave() {}
 }
 
+class Replaced: NSObject {
+  @objc dynamic func original() {}
+}
+extension Replaced {
+  @_dynamicReplacement(for: original) @objcDirect func replacement() {}
+  // expected-error@-1 {{'@objcDirect' cannot be applied to a '@_dynamicReplacement' instance method; the replacement is installed through the Objective-C runtime}}
+}
+
+// The Swift runtime replaces a native 'dynamic' method.
+class NativeReplaced: NSObject {
+  dynamic func original() {}
+}
+extension NativeReplaced {
+  @_dynamicReplacement(for: original) @objcDirect func replacement() {}
+  // expected-error@-1 {{'original()' is not marked '@objc dynamic'}}
+}
+
 // AnyObject lookup skips direct methods, as it does Clang's objc_direct ones.
 // A same-named method of another type is still found, and fails at run time.
 @objc class DirectOnly: NSObject {
