@@ -21,6 +21,7 @@
 #include "TypeCheckEmbedded.h"
 #include "TypeCheckMacros.h"
 #include "TypeCheckObjC.h"
+#include "TypeCheckProtocol.h"
 #include "TypeCheckType.h"
 #include "TypeChecker.h"
 #include "swift/AST/ASTPrinter.h"
@@ -2178,13 +2179,38 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
       };
   SmallVector<std::pair<ObjCSelector, bool>, 2> directSelectors;
   collectSelectors(VD, directSelectors);
+  // Conformance checking says why a witness can't be direct. The witness of an
+  // '@objc @implementation' member is the header's declaration.
+  auto witnessed = findWitnessedObjCRequirements(VD);
+  if (VD->isObjCMemberImplementation()) {
+    for (auto &selector : directSelectors) {
+      for (auto *method :
+           classDecl->lookupDirect(selector.first, selector.second)) {
+        if (!method->hasClangNode())
+          continue;
+        ValueDecl *decl = method;
+        if (auto *accessor = dyn_cast<AccessorDecl>(method))
+          decl = accessor->getStorage();
+        llvm::append_range(witnessed, findWitnessedObjCRequirements(decl));
+      }
+    }
+  }
   for (auto *proto : classDecl->getAllProtocols()) {
     if (!proto->isObjC())
       continue;
+    // Conformance checking doesn't look at a subclass's members, though.
+    SmallVector<ProtocolConformance *, 1> conformances;
+    classDecl->lookupConformance(proto, conformances);
+    bool inherited = !conformances.empty() &&
+                     isa<InheritedProtocolConformance>(conformances.front());
     for (auto *req : proto->getProtocolRequirements()) {
-      // A requirement with the member's own name is one it witnesses;
-      // conformance checking says why a witness cannot be direct.
-      if (req->getName() == VD->getName())
+      // A renamed requirement keeps its old name as an unavailable requirement
+      // with the same Clang declaration, e.g. 'encodeWithCoder(_:)'.
+      if (!inherited && llvm::any_of(witnessed, [&](ValueDecl *witnessedReq) {
+            return witnessedReq == req ||
+                   (req->hasClangNode() &&
+                    witnessedReq->getClangDecl() == req->getClangDecl());
+          }))
         continue;
       SmallVector<std::pair<ObjCSelector, bool>, 2> reqSelectors;
       collectSelectors(req, reqSelectors);

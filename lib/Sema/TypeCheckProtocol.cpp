@@ -6757,6 +6757,13 @@ static bool shouldWarnAboutPotentialWitness(
   if (req->isObjC() && witness->getAttrs().hasAttribute<NonObjCAttr>())
     return false;
 
+  // A direct member can't satisfy an '@objc' requirement, so it's no near
+  // miss. One with the requirement's selector gets the '@objcDirect' check's
+  // error.
+  if (req->isObjC() &&
+      witness->getAttrs().hasAttribute<ObjCDirectAttr>(/*AllowInvalid=*/true))
+    return false;
+
   // If the witness is generic and requirement is not, or vice-versa,
   // don't warn.
   if (hasGenericParamList(req) != hasGenericParamList(witness))

@@ -2815,6 +2815,15 @@ static bool isWrittenObjCDirect(const ValueDecl *decl) {
   return decl->getAttrs().hasAttribute<ObjCDirectAttr>(/*AllowInvalid=*/true);
 }
 
+/// Returns true if \p decl is a protocol requirement, or the importer's copy
+/// of one in a class that adopts the protocol, otherwise false.
+static bool isObjCProtocolRequirement(const Decl *decl) {
+  if (isa<ProtocolDecl>(decl->getDeclContext()))
+    return true;
+  auto *clangDecl = decl->getClangDecl();
+  return clangDecl && isa<clang::ObjCProtocolDecl>(clangDecl->getDeclContext());
+}
+
 /// Retrieve the methods involved in a specific Objective-C selector
 /// conflict. The list will be sorted so that the first method is the "best" one
 /// and the others can be diagnosed as conflicts with that one.
@@ -2860,7 +2869,8 @@ getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict,
 
   // Another module's member that this file can't see, e.g. an internal one in
   // a binary module, clashes only through the method list: not if it's direct,
-  // and not with a direct member.
+  // and not with a direct member. The '@objcDirect' check reports a direct
+  // member's clash with a protocol requirement instead.
   auto *module = sf.getParentModule();
   bool allDirect = llvm::all_of(methods, [&](AbstractFunctionDecl *afd) {
     return afd->getModuleContext() != module || isWrittenObjCDirect(afd);
@@ -2870,7 +2880,7 @@ getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict,
         afd->getModuleContext() != module && !afd->isAccessibleFrom(&sf);
     if (isHidden && afd->isObjCDirect())
       return true;
-    return allDirect && isHidden;
+    return allDirect && (isHidden || isObjCProtocolRequirement(afd));
   });
 
   // Sort the conflicting methods from the "strongest" claim to the "weakest".
@@ -3208,6 +3218,8 @@ bool swift::diagnoseObjCUnsatisfiedOptReqConflicts(SourceFile &sf) {
     bool isInstanceMethod = req->isInstanceMember();
     // FIXME: Also look in superclasses?
     auto conflicts = classDecl->lookupDirect(selector, isInstanceMethod);
+    // The '@objcDirect' check reports a direct member's clash with it.
+    llvm::erase_if(conflicts, isWrittenObjCDirect);
     if (conflicts.empty())
       continue;
 

@@ -13,3 +13,11 @@
 @property int anotherPlainProperty;
 
 @end
+
+@protocol DirectImplReadable
+- (int)readValue;
+@end
+
+@interface DirectImplReader : NSObject
+- (int)readValue __attribute__((objc_direct));
+@end

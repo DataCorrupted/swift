@@ -45,6 +45,13 @@ import Foundation
   // expected-error@-1 {{should not be '@objcDirect'}}
 }
 
+// The header's declaration is the witness, so only the conformance is reported.
+@objc @implementation extension DirectImplReader {
+  @objcDirect func readValue() -> Int32 { 0 }
+}
+extension DirectImplReader: DirectImplReadable {}
+// expected-error@-1 {{instance method 'readValue()' cannot satisfy a requirement of '@objc' protocol 'DirectImplReadable' because it is a direct method}}
+
 //--- nofeature.swift
 
 import Foundation

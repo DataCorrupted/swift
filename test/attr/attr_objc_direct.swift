@@ -422,6 +422,43 @@ class ProtocolSelectors: NSObject {
   @objc(hashValueForDisplay) @objcDirect final func displayHash() -> Int { 0 }
 }
 
+// Not a witness, despite the name, nor a near miss. With the requirement's
+// selector, a direct member gets this error.
+@objc protocol NearMiss {
+  @objc optional func foo(_ x: Int)
+  @objc optional func update(_ x: Int)
+}
+class NearMissConformer: NSObject, NearMiss {
+  @objcDirect func foo(_ x: String) {}
+  // expected-error@-1 {{instance method 'foo' cannot be '@objcDirect': its Objective-C selector 'foo:' is a requirement of protocol 'NearMiss', and a method that implements a protocol requirement cannot be direct}}
+
+  @objcDirect func update(x: Int) {}
+}
+
+// Conformance checking doesn't look at a subclass's members.
+@objc protocol InheritedOptional {
+  @objc optional func bar(_ x: Int)
+}
+class InheritedOptionalBase: NSObject, InheritedOptional {}
+class InheritedOptionalSub: InheritedOptionalBase {
+  @objcDirect func bar(_ x: Int) {}
+  // expected-error@-1 {{instance method 'bar' cannot be '@objcDirect': its Objective-C selector 'bar:' is a requirement of protocol 'InheritedOptional', and a method that implements a protocol requirement cannot be direct}}
+}
+
+// NSLocking declares 'lock', which isn't also reported as a conflict.
+extension NSLock {
+  @objcDirect func lock() {}
+  // expected-error@-1 {{instance method 'lock()' cannot be '@objcDirect': its Objective-C selector 'lock' is a requirement of protocol 'NSLocking', and a method that implements a protocol requirement cannot be direct}}
+}
+
+// 'encode(with:)' keeps its old name as an unavailable requirement with the
+// same selector, so only the conformance is reported.
+final class Coded: NSObject, NSCoding {
+  @objcDirect func encode(with coder: NSCoder) {}
+  // expected-error@-1 {{instance method 'encode(with:)' cannot satisfy a requirement of '@objc' protocol 'NSCoding' because it is a direct method}}
+  required init?(coder: NSCoder) { super.init() }
+}
+
 // The SDK's classes already have these selectors.
 extension NSMutableArray {
   @objcDirect func removeAllObjects() {}
