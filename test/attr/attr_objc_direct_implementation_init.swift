@@ -5,12 +5,14 @@
 // RUN: split-file %s %t
 
 // RUN: %target-swift-frontend -typecheck -verify -import-objc-header %t/Widget.h \
-// RUN:   -verify-additional-file %t/Widget.h %t/main.swift \
+// RUN:   -verify-additional-file %t/Widget.h -I %t \
+// RUN:   -verify-additional-file %t/Seeds.h %t/main.swift \
 // RUN:   -enable-experimental-feature ObjCDirect
 
 // In Swift 5 mode, 'self' has type 'Self', which changes how 'self.init' looks.
 // RUN: %target-swift-frontend -typecheck -verify -import-objc-header %t/Widget.h \
-// RUN:   -verify-additional-file %t/Widget.h %t/main.swift \
+// RUN:   -verify-additional-file %t/Widget.h -I %t \
+// RUN:   -verify-additional-file %t/Seeds.h %t/main.swift \
 // RUN:   -enable-experimental-feature ObjCDirect -swift-version 5
 
 // Subclassing a class with a direct initializer changes nothing, with or
@@ -37,6 +39,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)initWithSeed:(NSInteger)seed __attribute__((objc_direct))
     NS_DESIGNATED_INITIALIZER;
 // expected-note@-2 {{remove 'NS_DESIGNATED_INITIALIZER' from 'init(seed:)'; 'Widget' needs a designated initializer that isn't direct}}
+- (instancetype)initWithOtherSeed:(NSInteger)seed __attribute__((objc_direct));
 @end
 
 // With no designated initializers marked, every initializer is one, a
@@ -67,6 +70,7 @@ __attribute__((objc_direct_members))
 @interface Base : NSObject
 - (instancetype)initWithSeed:(NSInteger)seed __attribute__((objc_direct))
     NS_DESIGNATED_INITIALIZER;
+// expected-note@-2 2 {{remove 'NS_DESIGNATED_INITIALIZER' from 'init(seed:)'; 'Base' needs a designated initializer that isn't direct}}
 - (instancetype)init NS_DESIGNATED_INITIALIZER;
 // Runs '[self initWithSeed:]'.
 - (instancetype)initWithCount:(NSInteger)count;
@@ -81,9 +85,27 @@ __attribute__((objc_direct_members))
 @end
 NS_ASSUME_NONNULL_END
 
+//--- module.modulemap
+
+module Seeds {
+  header "Seeds.h"
+}
+
+//--- Seeds.h
+
+#import <Foundation/Foundation.h>
+
+@interface Seeded : NSObject
+- (instancetype)init NS_DESIGNATED_INITIALIZER;
+- (instancetype)initWithSeed:(NSInteger)seed __attribute__((objc_direct))
+    NS_DESIGNATED_INITIALIZER;
+// expected-note@-2 {{remove 'NS_DESIGNATED_INITIALIZER' from 'init(seed:)'; 'Seeded' needs a designated initializer that isn't direct}}
+@end
+
 //--- main.swift
 
 import Foundation
+import Seeds
 
 // Clang can't see an initializer a Swift extension adds.
 extension NSObject {
@@ -122,6 +144,9 @@ extension NSObject {
   @objcDirect convenience init(seed: Int) { self.init(size: seed) }
   // expected-error@-1 {{'init(seed:)' can't be '@objcDirect': the header makes it a designated initializer}}
   // expected-note@-2 {{a subclass could neither override nor hide it}}
+
+  // 'init(seed:)' gets the error above, not one per delegation too.
+  @objcDirect convenience init(otherSeed: Int) { self.init(seed: otherSeed) }
 }
 
 // 'init()' is inherited from NSObject, whose header declares it.
@@ -148,6 +173,23 @@ extension NSObject {
   @objcDirect convenience init(size: Int) { self.init() }
   // expected-error@-1 {{'init(size:)' can't be '@objcDirect': the header makes it a designated initializer}}
   // expected-note@-2 {{a subclass could neither override nor hide it}}
+}
+
+extension Base {
+  @objcDirect convenience init(twice: Int) { self.init(seed: twice * 2) }
+  // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
+}
+
+// 'init(seed:)' here is the importer's copy of Base's.
+extension TaggedMid {
+  @objcDirect convenience init(thrice: Int) { self.init(seed: thrice * 3) }
+  // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
+}
+
+// Another module's header gets the same advice.
+extension Seeded {
+  @objcDirect convenience init(twice: Int) { self.init(seed: twice * 2) }
+  // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
 }
 
 //--- subclass.swift

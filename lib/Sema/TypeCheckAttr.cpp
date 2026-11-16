@@ -1962,6 +1962,25 @@ void AttributeChecker::visitObjCMembersAttr(ObjCMembersAttr *attr) {
   diagnoseObjCAttrWithoutFoundation(attr, D, reason, behavior);
 }
 
+void swift::diagnoseObjCDirectDesignatedInitInHeader(
+    const ConstructorDecl *init) {
+  auto *method = cast<clang::ObjCMethodDecl>(init->getClangDecl());
+  auto *classDecl = init->getDeclContext()->getSelfClassDecl();
+  auto *direct = method->getAttr<clang::ObjCDirectAttr>();
+  auto *category = dyn_cast<clang::ObjCCategoryDecl>(method->getDeclContext());
+  // 'objc_direct_members'
+  if (direct && direct->isImplicit() &&
+      (!category || category->IsClassExtension()))
+    init->diagnose(diag::objc_direct_init_header_direct_members, init,
+                   classDecl);
+  // Explicitly marked as 'NS_DESIGNATED_INITIALIZER'.
+  else if (method->hasAttr<clang::ObjCDesignatedInitializerAttr>())
+    init->diagnose(diag::objc_direct_init_header_marked, init, classDecl);
+  // The class marks none, so every initializer is designated.
+  else
+    init->diagnose(diag::objc_direct_init_header_none_marked, init, classDecl);
+}
+
 // Note the Feature::ObjCDirect requirement is not checked here: DeclAttr.def
 // declares it with DECL_ATTR_FEATURE_REQUIREMENT, so checkDeclAttributes()
 // diagnoses and strips the attribute before this ever runs. That is also what
@@ -2077,22 +2096,7 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
       // If the header says it's designated, find out why and ask for a fix.
       if (headerDesignated) {
         diagnoseObjCDirectInitDesignated();
-        auto *method = cast<clang::ObjCMethodDecl>(imported->getClangDecl());
-        auto getHeaderNote = [&]() {
-          auto *direct = method->getAttr<clang::ObjCDirectAttr>();
-          auto *category =
-              dyn_cast<clang::ObjCCategoryDecl>(method->getDeclContext());
-          // 'objc_direct_members'
-          if (direct && direct->isImplicit() &&
-              (!category || category->IsClassExtension()))
-            return diag::objc_direct_init_header_direct_members;
-          // Explicitly marked as 'NS_DESIGNATED_INITIALIZER'.
-          if (method->hasAttr<clang::ObjCDesignatedInitializerAttr>())
-            return diag::objc_direct_init_header_marked;
-          // The class marks none, so every initializer is designated.
-          return diag::objc_direct_init_header_none_marked;
-        };
-        imported->diagnose(getHeaderNote(), imported, classDecl);
+        diagnoseObjCDirectDesignatedInitInHeader(imported);
         return;
       }
       // If Swift didn't say `convenience`, just ask the developer to do so

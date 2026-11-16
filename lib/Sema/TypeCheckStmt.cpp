@@ -18,6 +18,7 @@
 #include "TypeCheckAvailability.h"
 #include "TypeCheckConcurrency.h"
 #include "TypeCheckDistributed.h"
+#include "TypeCheckObjC.h"
 #include "TypeCheckType.h"
 #include "TypeChecker.h"
 #include "TypeCheckUnsafe.h"
@@ -2753,10 +2754,30 @@ static void checkObjCDirectInitDelegation(ClassDecl *classDecl,
       auto *target = callee;
       while (target && !target->hasClangNode())
         target = target->getOverriddenDecl();
-      if (target)
+      // Like SILGen, look through the importer's copies of inherited
+      // initializers.
+      while (target && target->isImplicit() && target->hasClangNode() &&
+             target->getOverriddenDecl())
+        target = target->getOverriddenDecl();
+      // The header's direct designated initializers can't be overridden.
+      bool isDirectDesignated = target && target->isObjCDirectDispatched() &&
+                                target->isDesignatedInit();
+      if (target && !isDirectDesignated)
         continue;
+      // An initializer that this module implements in '@objc @implementation'
+      // gets an error there instead of one per delegation.
+      if (isDirectDesignated) {
+        auto *impl =
+            target->getDeclContext()->getAsDecl()->getObjCImplementationDecl();
+        if (impl && impl->getModuleContext() == ctor->getModuleContext())
+          continue;
+      }
       ctx.Diags.diagnose(apply->getLoc(), diag::objc_direct_init_delegation);
-      callee->diagnose(diag::objc_direct_init_delegation_not_in_header, callee);
+      if (isDirectDesignated)
+        diagnoseObjCDirectDesignatedInitInHeader(target);
+      else
+        callee->diagnose(diag::objc_direct_init_delegation_not_in_header,
+                         callee);
     } else if (callee->getFormalAccess() < needed) {
       ctx.Diags.diagnose(apply->getLoc(), diag::objc_direct_init_delegation);
       callee->diagnose(diag::objc_direct_init_delegation_access, callee,

@@ -212,6 +212,10 @@ bool isRepresentableInObjC(const SubscriptDecl *SD, ObjCReason Reason);
 /// Check whether the given declaration can be represented in Objective-C.
 bool canBeRepresentedInObjC(const ValueDecl *decl);
 
+/// Adds a note on \p init, a direct initializer from a header, saying why the
+/// header makes it designated and how to change that.
+void diagnoseObjCDirectDesignatedInitInHeader(const ConstructorDecl *init);
+
 /// Attach Fix-Its to the given diagnostic that updates the name of the
 /// given declaration to the desired target name.
 ///
