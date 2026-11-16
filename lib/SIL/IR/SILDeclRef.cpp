@@ -549,11 +549,14 @@ static LinkageLimit getLinkageLimit(SILDeclRef constant) {
     // A direct method's thunk is its direct symbol, which no method list
     // refers to. ObjC code in another binary can call only a member with a
     // public access scope, e.g. not a 'package' or '@usableFromInline' member.
+    // With -enable-testing, a test bundle can also call an internal member.
     // Other direct symbols are hidden, so that dead-code elimination can
     // remove them.
     if (constant.isNativeToForeignThunk() && fn->isObjCDirect())
-      return fn->getFormalAccessScope().isPublic() ? Limit::None
-                                                   : Limit::NeverPublic;
+      return fn->getFormalAccessScope().isPublic() ||
+                     fn->getModuleContext()->isTestingEnabled()
+                 ? Limit::None
+                 : Limit::NeverPublic;
     if (constant.isNativeToForeignThunk() &&
         !(attrs.hasAttribute<CDeclAttr>() && !fn->hasOnlyCEntryPoint())) {
       auto isTopLevel = fn->getDeclContext()->isModuleScopeContext();
