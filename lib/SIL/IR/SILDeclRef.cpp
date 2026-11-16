@@ -546,11 +546,14 @@ static LinkageLimit getLinkageLimit(SILDeclRef constant) {
     // Native-to-foreign thunks for methods are always just private, since
     // they're anchored by Objective-C metadata.
     auto &attrs = fn->getAttrs();
-    // An @objcDirect method is deliberately *not* anchored by ObjC metadata --
-    // its thunk is the exported implementation symbol -- so it keeps the
-    // linkage implied by its Swift access level instead.
+    // A direct method's thunk is its direct symbol, which no method list
+    // refers to. ObjC code in another binary can call only a member with a
+    // public access scope, e.g. not a 'package' or '@usableFromInline' member.
+    // Other direct symbols are hidden, so that dead-code elimination can
+    // remove them.
     if (constant.isNativeToForeignThunk() && fn->isObjCDirect())
-      return Limit::None;
+      return fn->getFormalAccessScope().isPublic() ? Limit::None
+                                                   : Limit::NeverPublic;
     if (constant.isNativeToForeignThunk() &&
         !(attrs.hasAttribute<CDeclAttr>() && !fn->hasOnlyCEntryPoint())) {
       auto isTopLevel = fn->getDeclContext()->isModuleScopeContext();

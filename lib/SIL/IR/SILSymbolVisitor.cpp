@@ -564,13 +564,11 @@ public:
       addCoroFunctionPointer(SILDeclRef(accessor));
     }
 
-    // A direct method has no method-list entry, but IRGen exports its foreign
-    // thunk as the direct symbol if its access scope is public, e.g. not for
-    // 'package' or '@usableFromInline'. isObjC() skips _read and _modify,
-    // which ObjC can't call.
+    // A direct method has no method-list entry, but its foreign thunk is the
+    // direct symbol. addFunction() skips the thunk if its SIL linkage does not
+    // export it. isObjC() is false for _read and _modify, which ObjC cannot
+    // call.
     if (AFD->isObjCDirect() && AFD->isObjC()) {
-      if (!AFD->getFormalAccessScope().isPublic())
-        return;
       if (isa<ConstructorDecl>(AFD))
         addFunction(
             SILDeclRef(AFD, SILDeclRef::Kind::Initializer, /*isForeign=*/true));

@@ -14,6 +14,10 @@
 // RUN:   -enable-experimental-feature ObjCDirect %s -o %t/opt.ll
 // RUN: %FileCheck %s -check-prefix=OPT < %t/opt.ll
 // RUN: %FileCheck %s -check-prefix=OPT-ABSENT < %t/opt.ll
+//
+// RUN: %target-swift-frontend -emit-sil -package-name objc_direct_pkg \
+// RUN:   -target arm64-apple-macosx13.0 \
+// RUN:   -enable-experimental-feature ObjCDirect %s | %FileCheck %s -check-prefix=SIL
 
 // Absences use prefixes of their own, so each one scans the whole IR.
 // ABSENT-NOT: -[_TtC
@@ -82,15 +86,21 @@ final class Inits: NSObject {
   }
 }
 
-// Visibility follows effective access, so a public member of an internal class
-// stays hidden.
+// The visibility agrees with the access scope, so a public member of an
+// internal class stays hidden.
 @objc public class Visibility: NSObject {
   // CHECK-DAG: define void @"-[Visibility publicDirect]D"(ptr %0)
+  // SIL-DAG: sil [thunk] @-[Visibility publicDirect]D :
   @objcDirect public  final func publicDirect()   {}
   // CHECK-DAG: define hidden void @"-[Visibility internalDirect]D"(ptr %0)
+  // SIL-DAG: sil hidden [thunk] @-[Visibility internalDirect]D :
   @objcDirect         final func internalDirect() {}
   // CHECK-DAG: define hidden void @"-[Visibility packageDirect]D"(ptr %0)
+  // SIL-DAG: sil hidden [thunk] @-[Visibility packageDirect]D :
   @objcDirect package final func packageDirect()  {}
+  // CHECK-DAG: define hidden void @"-[Visibility usableFromInlineDirect]D"(ptr %0)
+  // SIL-DAG: sil hidden [thunk] @-[Visibility usableFromInlineDirect]D :
+  @usableFromInline @objcDirect final func usableFromInlineDirect() {}
 }
 
 // At -O, non-public direct symbols stay out of llvm.used so they can be stripped.

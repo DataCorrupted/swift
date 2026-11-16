@@ -3770,27 +3770,6 @@ llvm::Function *IRGenModule::getAddrOfSILFunction(
 
   LinkInfo link = LinkInfo::get(*this, entity, forDefinition);
 
-  // An @objcDirect method's exported implementation needs External linkage so
-  // ObjC callers can resolve it, with a visibility matching its Swift access
-  // level. This has to happen here, on the LinkInfo, rather than on the
-  // llvm::Function after the fact: createFunction() calls
-  // markGlobalAsUsedBasedOnLinkage(), and LinkInfo::isUsed() is true for
-  // External + Default -- which is exactly what a non-public direct method's
-  // LinkInfo looks like at this point -- so fixing it up afterwards would leave
-  // the symbol pinned in llvm.used and defeat dead-code elimination.
-  // Note this tests the AST attribute, not the local isObjCDirect flag, which
-  // is also set for direct methods imported *from* Clang -- those keep the
-  // linkage Clang gave them.
-  if (auto *AFD = forDefinition ? f->getObjCDirectDecl() : nullptr) {
-    link.setLinkage(llvm::GlobalValue::ExternalLinkage);
-    // Use the context-capped effective access rather than the declared
-    // access: a public member of an internal class is not reachable outside
-    // the module, so it must stay hidden to remain DCE-eligible.
-    link.setVisibility(AFD->getFormalAccessScope().isPublic()
-                           ? llvm::GlobalValue::DefaultVisibility
-                           : llvm::GlobalValue::HiddenVisibility);
-  }
-
   bool isDefinition = f->isDefinition();
   bool hasOrderNumber =
       isDefinition && !shouldCallPreviousImplementation;
