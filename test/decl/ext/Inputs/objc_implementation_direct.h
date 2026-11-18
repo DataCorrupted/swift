@@ -21,3 +21,10 @@
 @interface DirectImplReader : NSObject
 - (int)readValue __attribute__((objc_direct));
 @end
+
+@interface DirectImplClash : NSObject
+@end
+
+@interface DirectImplClash (Other)
+- (void)other;
+@end

@@ -3012,8 +3012,12 @@ bool swift::diagnoseObjCMethodConflicts(SourceFile &sf) {
 
       // Temporarily soften selector conflicts in objcImpl extensions; we're
       // seeing some that are caused by ObjCImplementationChecker improvements.
-      if (conflictingDecl->getDeclContext()->getImplementedObjCContext()
-            != conflictingDecl->getDeclContext())
+      // Not for a direct member, though: the generated header declares it, and
+      // Clang rejects a direct method whose selector the class already uses.
+      bool inImplementation =
+          conflictingDecl->getDeclContext()->getImplementedObjCContext() !=
+          conflictingDecl->getDeclContext();
+      if (inImplementation && !conflictingDecl->isObjCDirect())
         diag.wrapIn(diag::wrap_objc_implementation_will_become_error);
 
       auto objcAttr = getObjCAttrIfFromAccessNote(conflictingDecl);

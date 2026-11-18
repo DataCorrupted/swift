@@ -2412,6 +2412,10 @@ shouldDiagnoseConflict(NominalTypeDecl *ty, AbstractFunctionDecl *newDecl,
   if (llvm::all_of(vec, [&](AbstractFunctionDecl *oldDecl) {
     if (!oldDecl->hasClangNode())
       return false;
+    // Outside '@objc @implementation', Swift can't implement the header's
+    // method if either side is direct.
+    if (newDecl->isObjCDirect() || oldDecl->isObjCDirectDispatched())
+      return false;
     auto oldDeclModule = oldDecl->getModuleContext();
     if (oldDeclModule->isClangBridgingHeaderImportModule())
       return true;

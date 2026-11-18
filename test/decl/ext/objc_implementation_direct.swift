@@ -52,6 +52,12 @@ import Foundation
 extension DirectImplReader: DirectImplReadable {}
 // expected-error@-1 {{instance method 'readValue()' cannot satisfy a requirement of '@objc' protocol 'DirectImplReadable' because it is a direct method}}
 
+// A direct member's conflict breaks the generated header.
+@objc @implementation extension DirectImplClash {
+  @objcDirect @objc(other) final func extra() {}
+  // expected-error@-1 {{method 'extra()' with Objective-C selector 'other' conflicts with method 'other()' with the same Objective-C selector}}
+}
+
 //--- nofeature.swift
 
 import Foundation
