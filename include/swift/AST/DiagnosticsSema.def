@@ -2126,6 +2126,11 @@ ERROR(objc_implementation_required_attr_mismatch,none,
       "by the header",
       (const ValueDecl *, const ValueDecl *, bool))
 
+ERROR(objc_implementation_accessor_selector_mismatch,none,
+      "the %select{getter|setter}1 of %kind0 has Objective-C selector %2, but "
+      "the header declares %3; %select{|make the property computed and }5"
+      "add '@objc(%4)' to the %select{getter|setter}1",
+      (const ValueDecl *, bool, ObjCSelector, ObjCSelector, StringRef, bool))
 ERROR(objc_implementation_directness_mismatch,none,
       "%kind0 should%select{ not|}2 be '@objcDirect' to match %kindonly1 "
       "declared by the header",

@@ -3892,6 +3892,7 @@ private:
     WrongWritability,
     WrongRequiredAttr,
     WrongDirectness,
+    WrongAccessorSelector,
     WrongForeignErrorConvention,
     WrongParameterOwnership,
     WrongSendability,
@@ -4067,6 +4068,62 @@ private:
     unmatchedRequirements.set_subtract(requirementsToRemove);
     for (auto cand : candidatesToRemove)
       unmatchedCandidates.erase(cand);
+  }
+
+  /// Returns the accessors of \p cand whose selectors differ from those of
+  /// \p req, e.g. the getter for 'getter=isDirty', otherwise an empty list.
+  /// The selectors of \p cand use the property name of \p req, so a different
+  /// property name alone doesn't count.
+  static SmallVector<AccessorKind, 2> getMismatchedAccessors(VarDecl *req,
+                                                             VarDecl *cand) {
+    SmallVector<AccessorKind, 2> kinds;
+    auto name = req->getObjCPropertyName();
+    if (req->getObjCGetterSelector() != cand->getObjCGetterSelector(name))
+      kinds.push_back(AccessorKind::Get);
+    if (req->isSettable(nullptr) &&
+        req->getObjCSetterSelector() != cand->getObjCSetterSelector(name))
+      kinds.push_back(AccessorKind::Set);
+    return kinds;
+  }
+
+  /// Adds a fix-it that gives the accessor of \p var of \p kind the selector
+  /// \p sel, e.g. '@objc(isDirty) get'. A stored property has no accessor to
+  /// change.
+  static void fixAccessorObjCName(InFlightDiagnostic &diag, VarDecl *var,
+                                  AccessorKind kind, ObjCSelector sel) {
+    auto *accessor = var->getParsedAccessor(kind);
+    if (!accessor)
+      return;
+
+    // A shorthand getter has no 'get', e.g. 'var isDirty: Bool { false }'.
+    if (accessor->isImplicitGetter()) {
+      auto body = accessor->getBodySourceRange();
+      if (body.isInvalid())
+        return;
+      llvm::SmallString<32> scratch;
+      diag.fixItInsert(body.Start,
+                       ("{ @objc(" + sel.getString(scratch) + ") get ").str());
+      diag.fixItInsertAfter(body.End, " }");
+      return;
+    }
+
+    fixDeclarationObjCName(diag, accessor, getExplicitObjCName(accessor), sel);
+  }
+
+  /// Adds fix-its that give \p cand the accessor selectors of \p req, a direct
+  /// header property, e.g. for 'getter=isDirty'. A fix-it for the name of
+  /// \p cand renames its accessors too.
+  static void fixDirectAccessorObjCNames(InFlightDiagnostic &diag,
+                                         ValueDecl *req, ValueDecl *cand) {
+    auto *reqVar = dyn_cast<VarDecl>(req);
+    auto *candVar = dyn_cast<VarDecl>(cand);
+    if (!reqVar || !candVar || !reqVar->isObjCDirectDispatched())
+      return;
+    for (auto kind : getMismatchedAccessors(reqVar, candVar))
+      fixAccessorObjCName(diag, candVar, kind,
+                          kind == AccessorKind::Get
+                              ? reqVar->getObjCGetterSelector()
+                              : reqVar->getObjCSetterSelector());
   }
 
   static bool areSwiftNamesEqual(DeclName lhs, DeclName rhs) {
@@ -4371,11 +4428,12 @@ private:
     if (!isReqDirect || *isReqDirect != cand->isObjCDirect())
       return MatchOutcome::WrongDirectness;
 
-    // TODO: Diagnose that the accessors match.
-    // If ObjC declares 'getter=isDirty' while Swift implements it as
-    // '@objc(dirty) @objcDirect var isDirty', the accessors mismatch and it's a
-    // link time error. Without @objcDirect that's a runtime error anyway, so
-    // it's reasonable to trust developers not to shoot themselves in the foot.
+    // A direct accessor's symbol is spelled with its selector, so a header's
+    // 'getter=isDirty' needs '@objc(isDirty) get', or callers fail to link.
+    if (auto *reqVar = dyn_cast<VarDecl>(req))
+      if (cand->isObjCDirect() &&
+          !getMismatchedAccessors(reqVar, cast<VarDecl>(cand)).empty())
+        return MatchOutcome::WrongAccessorSelector;
 
     if (auto reqAFD = dyn_cast<AbstractFunctionDecl>(req)) {
       auto candAFD = cast<AbstractFunctionDecl>(cand);
@@ -4727,6 +4785,7 @@ private:
       auto diag = diagnose(cand, diag::objc_implementation_wrong_objc_name,
                            getObjCName(cand), cand, reqObjCName);
       fixDeclarationObjCName(diag, cand, explicitObjCName, reqObjCName);
+      fixDirectAccessorObjCNames(diag, req, cand);
       return;
     }
 
@@ -4740,6 +4799,7 @@ private:
         fixDeclarationObjCName(diag, cand, getObjCName(cand), reqObjCName,
                                /*ignoreImpliedName=*/true);
       }
+      fixDirectAccessorObjCNames(diag, req, cand);
       return;
     }
 
@@ -4835,6 +4895,25 @@ private:
         diag.fixItRemove(cand->getAttrs()
                              .getAttribute<ObjCDirectAttr>()
                              ->getRangeWithAt());
+      return;
+    }
+
+    case MatchOutcome::WrongAccessorSelector: {
+      auto *reqVar = cast<VarDecl>(req);
+      auto *candVar = cast<VarDecl>(cand);
+      for (auto kind : getMismatchedAccessors(reqVar, candVar)) {
+        bool isSetter = kind == AccessorKind::Set;
+        auto reqSel = isSetter ? reqVar->getObjCSetterSelector()
+                               : reqVar->getObjCGetterSelector();
+        auto candSel = isSetter ? candVar->getObjCSetterSelector()
+                                : candVar->getObjCGetterSelector();
+        llvm::SmallString<32> scratch;
+        auto diag =
+            diagnose(cand, diag::objc_implementation_accessor_selector_mismatch,
+                     cand, isSetter, candSel, reqSel, reqSel.getString(scratch),
+                     /*mustBecomeComputed=*/candVar->hasStorage());
+        fixAccessorObjCName(diag, candVar, kind, reqSel);
+      }
       return;
     }
 

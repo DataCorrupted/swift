@@ -34,6 +34,18 @@
 + (void)tick __attribute__((objc_direct));
 @end
 
+@interface DirectImplRenamed : NSObject
+@property (direct, getter=isDirty) BOOL dirty;
+@property (direct, readonly, getter=isFrozen) BOOL frozen;
+@property (direct, getter=isOpen) BOOL open;
+@property (direct, setter=storeLimit:) NSInteger limit;
+@property (direct, getter=isStale) BOOL stale;
+@property (direct, getter=isValid) BOOL valid;
+@end
+@interface DirectImplRenamedSwift : NSObject
+@property (direct, getter=isDirty) BOOL dirty;
+@end
+
 @interface DirectImplLoader : NSObject
 - (void)loadWithCompletionHandler:(void (^)(NSInteger))handler __attribute__((objc_direct));
 @end

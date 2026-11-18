@@ -73,6 +73,33 @@ extension DirectImplReader: DirectImplReadable {}
   // expected-error@-2 {{method 'tick()' with Objective-C selector 'tick' conflicts with previous declaration with the same Objective-C selector}}
 }
 
+// A direct accessor's symbol is spelled with its selector, so the accessor
+// must repeat a header's 'getter=' or 'setter='.
+@objc @implementation extension DirectImplRenamed {
+  // The new property name renames the getter too, so a fix-it repeats it.
+  @objcDirect var isDirty: Bool { get { false } set {} }
+  // expected-error@-1 {{selector 'isDirty' for property 'isDirty' not found in header; did you mean 'dirty'?}} {{3-3=@objc(dirty) }} {{35-35=@objc(isDirty) }}
+
+  @objcDirect var isFrozen: Bool { false }
+  // expected-error@-1 {{selector 'isFrozen' for property 'isFrozen' not found in header; did you mean 'frozen'?}} {{3-3=@objc(frozen) }} {{34-34={ @objc(isFrozen) get }} {{43-43= }}}
+
+  @objc(open) @objcDirect var isOpen: Bool { get { false } set {} }
+  // expected-error@-1 {{the getter of property 'isOpen' has Objective-C selector 'open', but the header declares 'isOpen'; add '@objc(isOpen)' to the getter}} {{46-46=@objc(isOpen) }}
+
+  @objcDirect var limit: Int { get { 0 } set {} }
+  // expected-error@-1 {{the setter of property 'limit' has Objective-C selector 'setLimit:', but the header declares 'storeLimit:'; add '@objc(storeLimit:)' to the setter}} {{42-42=@objc(storeLimit:) }}
+
+  @objc(stale) @objcDirect var isStale: Bool = false
+  // expected-error@-1 {{the getter of property 'isStale' has Objective-C selector 'stale', but the header declares 'isStale'; make the property computed and add '@objc(isStale)' to the getter}} {{none}}
+
+  @objc(valid) @objcDirect var isValid: Bool { @objc(isValid) get { false } set {} }
+}
+// The header's Swift name renames the getter too, so a fix-it repeats it.
+@objc @implementation extension DirectImplRenamedSwift {
+  @objcDirect var dirty: Bool { get { false } set {} }
+  // expected-error@-1 {{selector 'dirty' used in header by property with a different name; did you mean 'isDirty'?}} {{19-24=isDirty}} {{3-3=@objc(dirty) }} {{33-33=@objc(isDirty) }}
+}
+
 // A direct method can't be 'async', but its completion-handler form can.
 @objc @implementation extension DirectImplLoader {
   func load() async -> Int { 0 }
