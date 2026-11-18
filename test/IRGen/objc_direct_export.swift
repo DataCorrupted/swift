@@ -9,6 +9,12 @@
 // RUN: %FileCheck %s < %t/onone.ll
 // RUN: %FileCheck %s -check-prefix=ABSENT < %t/onone.ll
 //
+// Clang's old ABI changes only calls to ObjC's direct methods, not these
+// symbols.
+// RUN: %target-swift-frontend -emit-ir -package-name objc_direct_pkg \
+// RUN:   -target arm64-apple-macosx13.0 -enable-experimental-feature ObjCDirect \
+// RUN:   -Xcc -fno-objc-direct-precondition-thunk %s | %FileCheck %s
+//
 // RUN: %target-swift-frontend -O -emit-ir -package-name objc_direct_pkg \
 // RUN:   -target arm64-apple-macosx13.0 \
 // RUN:   -enable-experimental-feature ObjCDirect %s -o %t/opt.ll

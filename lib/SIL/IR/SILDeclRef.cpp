@@ -31,7 +31,6 @@
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/Mangle.h"
-#include "clang/Basic/CodeGenOptions.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/raw_ostream.h"
 using namespace swift;
@@ -1469,26 +1468,6 @@ std::string SILDeclRef::mangle(ManglingKind MKind) const {
   // foreign entry point is direct, which `isObjCDirect()` already checks.
   if (isObjCDirect()) {
     auto *AFD = cast<AbstractFunctionDecl>(getDecl());
-    auto &ctx = AFD->getASTContext();
-
-    // Mirror Clang's own gate rather than hardcoding the direct ABI: Clang
-    // appends the trailing 'D' (and drops the '\01' prefix) only when the
-    // precondition-thunk ABI is on, so reading the same CodeGenOpt keeps the
-    // callee symbol byte-identical to Clang's caller-side reference.
-    auto *importer = static_cast<ClangImporter *>(ctx.getClangModuleLoader());
-    bool useDirectABI =
-        importer && importer->getCodeGenOpts().ObjCDirectPreconditionThunk;
-    // There is no meaningful symbol to emit if the flag is off: with
-    // includePrefixByte=false and useDirectABI=false the result is bare
-    // "-[Class sel]", which matches neither the '\01'-prefixed form Clang uses
-    // for an ordinary method nor the 'D'-suffixed form it uses for a direct
-    // one, so nothing could ever resolve it. Getting here at all requires Sema
-    // to have accepted @objcDirect, which requires Feature::ObjCDirect, which
-    // in turn implies the Clang flag (see ParseClangImporterArgs) -- so this
-    // assert is what enforces that implication rather than merely documenting
-    // it.
-    assert(useDirectABI && "Feature::ObjCDirect did not imply "
-                           "-fobjc-direct-precondition-thunk");
 
     // The class-name segment must be the identifier printed for the ObjC
     // @interface, which is what Clang uses to build the caller's reference: the
@@ -1511,9 +1490,11 @@ std::string SILDeclRef::mangle(ManglingKind MKind) const {
     // isObjCInstanceMethod() to pick '-' vs '+' the way Clang does.
     std::string result;
     llvm::raw_string_ostream OS(result);
+    // The 'D' name also under Clang's old ABI: an ObjC caller built with that
+    // ABI then fails to link, which shows the mismatch.
     clang::mangleObjCMethodName(
         OS, /*includePrefixByte=*/false, AFD->isObjCInstanceMethod(), className,
-        /*CategoryName=*/std::nullopt, selectorStr, useDirectABI);
+        /*CategoryName=*/std::nullopt, selectorStr, /*useDirectABI=*/true);
     return result;
   }
 

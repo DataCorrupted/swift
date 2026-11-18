@@ -1545,6 +1545,15 @@ std::unique_ptr<clang::CompilerInvocation> ClangImporter::createClangInvocation(
     CI->getCodeGenOpts().Argv0 = ctx.ClangImporterOpts.clangPath.c_str();
   }
 
+  // The feature selects Clang's precondition-thunk ABI for calls to methods
+  // declared objc_direct, in every invocation, also in a direct cc1 build and
+  // in a tool such as sil-opt. '-Xcc -fno-objc-direct-precondition-thunk'
+  // keeps the old ABI, e.g. to link a library built with it.
+  if (ctx.LangOpts.hasFeature(Feature::ObjCDirect) &&
+      !llvm::is_contained(ctx.ClangImporterOpts.ExtraArgs,
+                          "-fno-objc-direct-precondition-thunk"))
+    CI->getCodeGenOpts().ObjCDirectPreconditionThunk = true;
+
   // FIXME: clang fails to generate a module if there is a `-fmodule-map-file`
   // argument pointing to a missing file.
   // Such missing module files occur frequently in SourceKit. If the files are

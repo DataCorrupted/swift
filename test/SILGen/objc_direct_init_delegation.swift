@@ -8,8 +8,9 @@
 // RUN: %target-swift-emit-silgen -enable-experimental-feature ObjCDirect \
 // RUN:   -import-objc-header %t/Codec.h %t/imported.swift \
 // RUN:   | %FileCheck %s --check-prefix=IMPORTED
+// The calls are the same without the feature and the flag.
 // RUN: %target-swift-emit-silgen -import-objc-header %t/Codec.h \
-// RUN:   %t/imported.swift | %FileCheck %s --check-prefix=NOFEATURE
+// RUN:   %t/imported.swift | %FileCheck %s --check-prefix=IMPORTED
 
 //--- swift.swift
 
@@ -121,16 +122,3 @@ extension OConvKid {
 // IMPORTED: function_ref @$sSo8OConvKidC9separator{{.*}}tcfcTo : $@convention(objc_method)
 // IMPORTED-NOT: = objc_method
 // IMPORTED: } // end sil function
-
-// NOFEATURE-LABEL: // OCodec.init(tab:)
-// NOFEATURE: objc_method {{.*}} #OCodec.init!initializer.foreign
-// NOFEATURE: } // end sil function
-// NOFEATURE-LABEL: // OConv.init(tab:)
-// NOFEATURE: objc_method {{.*}} #OConv.init!initializer.foreign
-// NOFEATURE: } // end sil function
-// NOFEATURE-LABEL: // OCodecKid.init(kidTab:)
-// NOFEATURE: objc_method {{.*}} #OCodecKid.init!initializer.foreign
-// NOFEATURE: } // end sil function
-// NOFEATURE-LABEL: // OConvKid.init(kidTab:)
-// NOFEATURE: objc_method {{.*}} #OConvKid.init!initializer.foreign
-// NOFEATURE: } // end sil function

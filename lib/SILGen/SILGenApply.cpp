@@ -1770,15 +1770,14 @@ public:
       declared = declared->getOverriddenDecl();
     // Delegation to a direct initializer is a static call in two cases:
     bool isStaticDirectInit =
-      // 1. It's written in Swift with '@objcDirect', which implies 'final': no
-      //    subclass can override it.
-      ctorDecl->isObjCDirect() ||
-      // 2. It's imported from Objective-C, the feature is on, and the header
-      //    declares it convenience: it delegates on through 'self', so a
-      //    subclass's override still runs. A designated one keeps the message
-      //    send, as without the feature.
-      (ctorDecl->isObjCDirectDispatched() && declared->isConvenienceInit() &&
-        !declared->isImplicit() && ctorDecl->isObjCDirectFeatureEnabled());
+        // 1. Swift declares it with '@objcDirect', which implies 'final': no
+        //    subclass can override it.
+        ctorDecl->isObjCDirect() ||
+        // 2. A header declares it as a convenience initializer. It delegates
+        //    through 'self', so the override of a subclass still runs. Sema
+        //    rejects a delegation to a designated initializer.
+        (ctorDecl->isObjCDirectDispatched() && declared->isConvenienceInit() &&
+         !declared->isImplicit());
 
     // Determine the callee. This is normally the allocating
     // entry point, unless we're delegating to an ObjC initializer.
