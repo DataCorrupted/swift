@@ -100,6 +100,7 @@ class SubClass: ObjCDirectClass {
   @objcDirect
   public final func asyncMethod() async -> Int { return 1 }
   // expected-error@-2 {{'@objcDirect' is not supported with 'async' methods}}
+  // expected-note@-2 {{declare 'asyncMethod(completionHandler:)' as a separate '@objcDirect' method}}
 
   @objcDirect
   public override final func overridable() { return }

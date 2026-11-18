@@ -4804,12 +4804,24 @@ private:
 
       bool shouldBeDirect = *isReqDirect;
 
-      // Without the feature, '@objcDirect' can't be written, so say how to
-      // enable it instead of offering a fix-it.
-      if (shouldBeDirect && !cand->isObjCDirectFeatureEnabled()) {
+      // '@objcDirect' doesn't support 'async', but the completion-handler form
+      // can be direct, e.g. 'func load(completionHandler:)'.
+      auto *candFn = dyn_cast<AbstractFunctionDecl>(cand);
+      bool needsCompletionHandler =
+          shouldBeDirect && candFn && candFn->hasAsync();
+
+      // Without the feature, or for an 'async' method, the '@objcDirect'
+      // fix-it would cause another error, so say what to do instead.
+      bool hasFeature =
+          cand->getASTContext().LangOpts.hasFeature(Feature::ObjCDirect);
+      if (shouldBeDirect && (!hasFeature || needsCompletionHandler)) {
         diagnose(cand, diag::objc_implementation_directness_mismatch, cand, req,
                  shouldBeDirect);
-        diagnose(cand, diag::objc_implementation_directness_needs_feature);
+        if (!hasFeature)
+          diagnose(cand, diag::objc_implementation_directness_needs_feature);
+        if (needsCompletionHandler)
+          diagnose(cand, diag::objc_direct_async_completion_handler,
+                   cast<AbstractFunctionDecl>(req)->getObjCSelector());
         return;
       }
 

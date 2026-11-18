@@ -2677,6 +2677,11 @@ ERROR(objc_direct_access_level,none,
       (const ValueDecl *))
 ERROR(objc_direct_with_async,none,
       "'@objcDirect' is not supported with 'async' methods", ())
+NOTE(objc_direct_async_completion_handler,none,
+     "implement %0 with an explicit completion-handler parameter",
+     (ObjCSelector))
+NOTE(objc_direct_async_completion_handler_form,none,
+     "declare %0 as a separate '@objcDirect' method", (DeclName))
 ERROR(objc_direct_override,none,
       "an '@objcDirect' %kindonly0 cannot override a superclass declaration",
       (const ValueDecl *))

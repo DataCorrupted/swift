@@ -73,6 +73,22 @@ extension DirectImplReader: DirectImplReadable {}
   // expected-error@-2 {{method 'tick()' with Objective-C selector 'tick' conflicts with previous declaration with the same Objective-C selector}}
 }
 
+// A direct method can't be 'async', but its completion-handler form can.
+@objc @implementation extension DirectImplLoader {
+  func load() async -> Int { 0 }
+  // expected-error@-1 {{instance method 'load()' should be '@objcDirect' to match instance method declared by the header}} {{none}}
+  // expected-note@-2 {{implement 'loadWithCompletionHandler:' with an explicit completion-handler parameter}}
+}
+// The header decides directness, so there's no fix-it to remove the attribute.
+@objc @implementation extension DirectImplLoaderMarked {
+  @objcDirect func load() async -> Int { 0 }
+  // expected-error@-1 {{'@objcDirect' is not supported with 'async' methods}} {{none}}
+  // expected-note@-2 {{implement 'loadWithCompletionHandler:' with an explicit completion-handler parameter}}
+}
+@objc @implementation extension DirectImplLoaderExplicit {
+  @objcDirect func load(completionHandler: (@Sendable (Int) -> Void)?) {}
+}
+
 // The header can make each accessor direct on its own.
 @objc @implementation extension DirectImplAccessors {
   var directGetter: Int32 { get { 0 } set {} }
@@ -139,4 +155,11 @@ import Foundation
   // expected-note@-2 {{'@objcDirect' is an experimental feature}}
 
   var anotherPlainProperty: Int32 { get { 0 } set {} }
+}
+
+@objc @implementation extension DirectImplLoader {
+  func load() async -> Int { 0 }
+  // expected-error@-1 {{instance method 'load()' should be '@objcDirect' to match instance method declared by the header}}
+  // expected-note@-2 {{'@objcDirect' is an experimental feature}}
+  // expected-note@-3 {{implement 'loadWithCompletionHandler:' with an explicit completion-handler parameter}}
 }

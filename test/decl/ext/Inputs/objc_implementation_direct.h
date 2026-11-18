@@ -34,6 +34,16 @@
 + (void)tick __attribute__((objc_direct));
 @end
 
+@interface DirectImplLoader : NSObject
+- (void)loadWithCompletionHandler:(void (^)(NSInteger))handler __attribute__((objc_direct));
+@end
+@interface DirectImplLoaderMarked : NSObject
+- (void)loadWithCompletionHandler:(void (^)(NSInteger))handler __attribute__((objc_direct));
+@end
+@interface DirectImplLoaderExplicit : NSObject
+- (void)loadWithCompletionHandler:(void (^)(NSInteger))handler __attribute__((objc_direct));
+@end
+
 @interface DirectImplAccessors : NSObject
 
 // Only one accessor is direct.

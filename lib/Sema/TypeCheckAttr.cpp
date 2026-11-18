@@ -2146,10 +2146,27 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
     return;
   }
 
-  // No async support.
+  // No async support. The completion-handler form can be direct, which is how
+  // '@objc @implementation' implements a header's direct one.
   if (auto *fn = dyn_cast<AbstractFunctionDecl>(VD)) {
     if (fn->hasAsync()) {
+      // In '@objc @implementation', the header decides directness, so there's
+      // no fix-it that removes the attribute.
+      auto *ext = dyn_cast<ExtensionDecl>(VD->getDeclContext());
+      if (ext && ext->isObjCImplementation()) {
+        diagnose(attr->getLocation(), diag::objc_direct_with_async);
+        attr->setInvalid();
+        diagnose(fn, diag::objc_direct_async_completion_handler,
+                 fn->getObjCSelector());
+        return;
+      }
       diagnoseAndRemoveAttr(attr, diag::objc_direct_with_async);
+      // Name the completion-handler form, e.g. 'load(completionHandler:)',
+      // which can be direct.
+      SmallVector<Identifier, 4> labels(fn->getName().getArgumentNames());
+      labels.push_back(Ctx.getIdentifier("completionHandler"));
+      diagnose(fn, diag::objc_direct_async_completion_handler_form,
+               DeclName(Ctx, fn->getBaseName(), labels));
       return;
     }
   }
