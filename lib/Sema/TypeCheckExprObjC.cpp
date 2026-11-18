@@ -343,11 +343,12 @@ ObjCKeyPathStringRequest::evaluate(Evaluator &evaluator, KeyPathExpr *expr,
       } else if (var->isObjCDirectDispatched()) {
         // Key-value coding falls back to the instance variable when it
         // finds no accessor, so this resolves today and quietly bypasses the
-        // property. Only a warning without the feature.
-        bool isError = var->isObjCDirectFeatureEnabled();
-        diags.diagnose(componentNameLoc, diag::expr_keypath_objc_direct,
-                       var->getName())
-            .limitBehaviorIf(!isError, DiagnosticBehavior::Warning);
+        // property.
+        bool isError = isObjCDirectMisuseError(var);
+        diags
+            .diagnose(componentNameLoc, diag::expr_keypath_objc_direct,
+                      var->getName())
+            .warnUntilLanguageModeIf(!isError, LanguageMode::future);
         bool reachesStorage =
             canKeyValueCodingReachStorage(var, dc->getParentModule());
         diags.diagnose(var, diag::note_objc_direct_no_key_path, reachesStorage);

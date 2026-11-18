@@ -158,3 +158,22 @@ extension DirectGreeter {
   // expected-error@-1 {{method 'waveAgain()' with Objective-C selector 'wave' conflicts with method 'wave()' with the same Objective-C selector}}
   // expected-note@DirectLib.DirectGreeter.wave:2 {{method 'wave()' declared here}}
 }
+
+// The library opted in, so a use that needs the runtime is an error here too.
+extension DirectGreeter: @retroactive Greeter {}
+// expected-error@-1 {{instance method 'greet()' cannot satisfy a requirement of '@objc' protocol 'Greeter' because it is a direct method}}
+// expected-note@DirectLib.DirectGreeter.greet:2 {{'greet()' declared here}}
+// expected-note@DirectLib.Greeter.greet:2 {{requirement 'greet()' declared here}}
+
+func runtimeUses(_ c: DirectCounter) {
+  _ = #selector(DirectGreeter.greet)
+  // expected-error@-1 {{argument of '#selector' refers to instance method 'greet()' that is a direct method}}
+  // expected-note@DirectLib.DirectGreeter.greet:2 {{a direct method is not added to its class's Objective-C method list}}
+  _ = #keyPath(DirectCounter.count)
+  // expected-error@-1 {{argument of '#keyPath' refers to property 'count' that is direct}}
+  // expected-note@DirectLib.DirectCounter.count:2 {{key-value coding cannot reach the property}}
+  _ = NSSortDescriptor(keyPath: \DirectCounter.count, ascending: true)
+  // expected-error@-1 {{passing reference to direct property 'count' to key-value coding API 'init(keyPath:ascending:)' always traps at runtime}}
+  _ = c.observe(\.count) { _, _ in }
+  // expected-error@-1 {{passing reference to direct property 'count' to KVO method 'observe(_:options:changeHandler:)' always traps at runtime}}
+}

@@ -11566,12 +11566,6 @@ bool ValueDecl::isObjCDirectDispatched() const {
   return false;
 }
 
-bool ValueDecl::isObjCDirectFeatureEnabled() const {
-  // Without the feature, keep existing code compiling.
-  // TODO: Drop once the feature is on by default.
-  return getASTContext().LangOpts.hasFeature(Feature::ObjCDirect);
-}
-
 std::optional<ForeignLanguage> AbstractFunctionDecl::getCDeclKind() const {
   if (getAttrs().hasAttribute<CxxDeclAttr>())
     return ForeignLanguage::Cxx;

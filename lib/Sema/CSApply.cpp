@@ -22,6 +22,7 @@
 #include "TypeCheckConcurrency.h"
 #include "TypeCheckEmbedded.h"
 #include "TypeCheckMacros.h"
+#include "TypeCheckObjC.h"
 #include "TypeCheckProtocol.h"
 #include "TypeCheckType.h"
 #include "swift/AST/ASTVisitor.h"
@@ -354,7 +355,7 @@ static bool buildObjCKeyPathString(KeyPathExpr *E,
         // string, KVC-based APIs would fall back to the instance variable and
         // quietly bypass the property. An imported one keeps the string, as
         // code written before the feature may rely on that fallback.
-        if (property->isObjCDirect() && property->isObjCDirectFeatureEnabled())
+        if (property->isObjCDirect())
           return false;
         if (!buf.empty()) {
           buf.push_back('.');
@@ -5139,14 +5140,13 @@ namespace {
       }
 
       // A direct method is absent from the class's Objective-C method list, so
-      // a selector naming it cannot resolve at runtime. Only a warning without
-      // the feature.
+      // a selector naming it cannot resolve at runtime.
       if (method->isObjCDirectDispatched()) {
-        bool isError = method->isObjCDirectFeatureEnabled();
+        bool isError = isObjCDirectMisuseError(method);
         de.diagnose(E->getLoc(), diag::expr_selector_objc_direct, foundDecl,
                     isa<AbstractStorageDecl>(foundDecl))
             .highlight(subExpr->getSourceRange())
-            .limitBehaviorIf(!isError, DiagnosticBehavior::Warning);
+            .warnUntilLanguageModeIf(!isError, LanguageMode::future);
         de.diagnose(method, diag::note_objc_direct_no_selector,
                     isa<AccessorDecl>(method));
         if (isError)

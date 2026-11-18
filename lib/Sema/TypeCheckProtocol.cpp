@@ -6145,14 +6145,14 @@ void ConformanceChecker::resolveValueWitnesses() {
         // A direct method is absent from the class's Objective-C method list,
         // but a witness for an @objc requirement is dispatched by selector, so
         // every call made through the protocol would fail to resolve. Reject
-        // the conformance, or only warn without the feature.
+        // the conformance, or only warn for a member that a header declares.
         if (witness->isObjCDirectDispatched()) {
-          bool isError = witness->isObjCDirectFeatureEnabled();
+          bool isError = isObjCDirectMisuseError(witness);
           SourceLoc diagLoc = getLocForDiagnosingWitness(Conformance, witness);
-          C.Diags.diagnose(diagLoc, diag::witness_objc_direct, witness,
-                           Proto->getName(),
-                           isa<AbstractStorageDecl>(witness))
-              .limitBehaviorIf(!isError, DiagnosticBehavior::Warning);
+          C.Diags
+              .diagnose(diagLoc, diag::witness_objc_direct, witness,
+                        Proto->getName(), isa<AbstractStorageDecl>(witness))
+              .warnUntilLanguageModeIf(!isError, LanguageMode::future);
           if (diagLoc != witness->getLoc())
             witness->diagnose(diag::decl_declared_here, witness);
           requirement->diagnose(diag::requirement_declared_here, requirement);

@@ -2995,6 +2995,23 @@ bool swift::canKeyValueCodingReachStorage(const VarDecl *var,
   return !impl || impl->getModuleContext() != module;
 }
 
+bool swift::isObjCDirectMisuseError(const ValueDecl *decl) {
+  // Code written before '@objcDirect' can't declare a direct member in Swift,
+  // or implement one with '@objc @implementation'.
+  if (decl->isObjCDirect())
+    return true;
+  auto &ctx = decl->getASTContext();
+  if (decl->hasClangNode()) {
+    auto *context = decl->getDeclContext()->getAsDecl();
+    auto *impl = context ? context->getObjCImplementationDecl() : nullptr;
+    if (impl && impl->getModuleContext() == ctx.MainModule)
+      return true;
+  }
+  // But such code can already use one that a header declares, through the
+  // runtime.
+  return ctx.isLanguageModeAtLeast(LanguageMode::future);
+}
+
 bool swift::diagnoseObjCMethodConflicts(SourceFile &sf) {
   // If there were no conflicts, we're done.
   if (sf.ObjCMethodConflicts.empty())

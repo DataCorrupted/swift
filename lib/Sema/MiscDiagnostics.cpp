@@ -6459,17 +6459,16 @@ static void maybeDiagnoseCallToKeyValueObserveMethod(const Expr *E,
             });
         if (directComponent != components.end()) {
           auto *direct = directComponent->getDeclRef().getDecl();
-          bool isError = direct->isObjCDirectFeatureEnabled();
-          // Only a Swift direct property loses the string, and only with the
-          // feature.
-          bool hasNoString = isError && direct->isObjCDirect();
+          bool isError = isObjCDirectMisuseError(direct);
+          // Only a Swift direct property loses the string.
+          bool hasNoString = direct->isObjCDirect();
           C.Diags
               .diagnose(expr->getLoc(),
                         diag::observe_keypath_property_objc_direct,
                         direct->getName(), fn->getName(),
                         stringUse == KeyPathStringUse::KVC, hasNoString)
               .highlight(directComponent->getLoc())
-              .limitBehaviorIf(!isError, DiagnosticBehavior::Warning);
+              .warnUntilLanguageModeIf(!isError, LanguageMode::future);
           // Skip the non-'@objc dynamic' warning, which would say the same,
           // unless the direct warning is ignored, as it is by default without
           // the feature.

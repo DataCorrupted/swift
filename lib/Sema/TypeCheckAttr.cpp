@@ -4811,10 +4811,10 @@ void AttributeChecker::visitDynamicReplacementAttr(DynamicReplacementAttr *attr)
     if (isa<AbstractStorageDecl>(original))
       kind = 2;
     if (replacesDirect) {
-      bool isError = original->isObjCDirectFeatureEnabled();
+      bool isError = isObjCDirectMisuseError(original);
       diagnose(attr->getLocation(), diag::dynamic_replacement_of_objc_direct,
                original, kind)
-          .limitBehaviorIf(!isError, DiagnosticBehavior::Warning);
+          .warnUntilLanguageModeIf(!isError, LanguageMode::future);
       if (isError) {
         attr->setInvalid();
         return;

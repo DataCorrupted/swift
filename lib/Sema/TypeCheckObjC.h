@@ -227,6 +227,13 @@ void diagnoseObjCDirectDesignatedInitInHeader(const ConstructorDecl *init);
 /// inference of '@objc' or 'final'.
 bool isObjCDirectApplicable(const ValueDecl *VD);
 
+/// Returns true if a use of \p decl, a direct declaration, that needs the
+/// runtime is an error, otherwise false, for a warning in the ObjCDirect group.
+/// The use is always an error for a member written '@objcDirect' or
+/// implemented by an '@objc @implementation' in this module, and in the next
+/// language mode for a member that a header declares.
+bool isObjCDirectMisuseError(const ValueDecl *decl);
+
 /// Returns true if key-value coding reaches the instance variable of \p var, a
 /// direct property, although it finds no accessor, otherwise false. It does if
 /// Objective-C implements the property, but not if \p module implements it in

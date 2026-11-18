@@ -60,10 +60,11 @@ func observeModel(_ m: Model, _ g: Gauge, _ d: Dial) {
   // expected-error@-1 {{passing reference to direct property 'child' to KVO method 'observe(_:options:changeHandler:)' always traps at runtime}}
 
   // An imported one keeps the string, but its direct setter never notifies.
+  // Code written before the feature may rely on it, so it's a warning.
   _ = g.observe(\.level, options: [.new]) { _, _ in }
-  // expected-error@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
+  // expected-warning@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
   _ = d.observe(\.level, options: [.new]) { _, _ in }
-  // expected-error@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
+  // expected-warning@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
 
   _ = m.observe(\.observable, options: [.new]) { _, _ in }
 }
@@ -136,14 +137,15 @@ func importedKeyPathStringAPIs() {
 }
 
 // Unlike the APIs above, '#keyPath' rejects an imported direct property too,
-// since its string usually feeds KVO.
+// since its string usually feeds KVO. It's an error for the one this module
+// implements, which no code written before the feature can implement.
 func importedKeyPaths() {
   _ = #keyPath(Gauge.level)
-  // expected-error@-1 {{argument of '#keyPath' refers to property 'level' that is direct}}
+  // expected-warning@-1 {{argument of '#keyPath' refers to property 'level' that is direct}}
   _ = #keyPath(Meter.level)
   // expected-error@-1 {{argument of '#keyPath' refers to property 'level' that is direct}}
   _ = #keyPath(Dial.level)
-  // expected-error@-1 {{argument of '#keyPath' refers to property 'level' that is direct}}
+  // expected-warning@-1 {{argument of '#keyPath' refers to property 'level' that is direct}}
 }
 
 // Not diagnosed, so a mistake here shows only at run time: a key path held in
@@ -170,14 +172,15 @@ public final class LibModel: NSObject {
 import Foundation
 import Lib
 
-// Without the feature, a key path through a direct property is just a warning.
-// Enabling that warning replaces the non-'@objc dynamic' one.
+// The library opted in, so a key path through its direct property is an error
+// even without the feature.
 func observeLibrary(_ m: LibModel) {
   _ = m.observe(\.count, options: [.new]) { _, _ in }
-  // expected-warn-warning@-1 {{passing reference to direct property 'count' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
-  // expected-default-warning@-2 {{passing reference to non-'@objc dynamic' property 'count' to KVO method 'observe(_:options:changeHandler:)' may lead to unexpected behavior or runtime trap}}
+  // expected-error@-1 {{passing reference to direct property 'count' to KVO method 'observe(_:options:changeHandler:)' always traps at runtime, because a key path through a direct property has no key-value coding string}}
 }
 
+// For an imported one, it's just a warning. Enabling that warning replaces the
+// non-'@objc dynamic' one.
 func observeImported(_ g: Gauge) {
   _ = g.observe(\.level, options: [.new]) { _, _ in }
   // expected-warn-warning@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}

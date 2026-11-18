@@ -2848,6 +2848,20 @@ static bool isEmbedded(ArgList &args) {
   return false;
 }
 
+static bool isObjCDirectEnabled(ArgList &args) {
+  using namespace swift::options;
+
+  for (const Arg *arg : args.filtered_reverse(
+           OPT_enable_experimental_feature, OPT_disable_experimental_feature)) {
+    if (llvm::StringRef(arg->getValue()) != "ObjCDirect")
+      continue;
+
+    return arg->getOption().matches(OPT_enable_experimental_feature);
+  }
+
+  return false;
+}
+
 /// Identifier modules for which we should temporarily suppress the diagnostics
 /// for Embedded restrictions despite building in Embedded Swift.
 static bool temporarilySuppressEmbeddedRestrictionDiagnostics(ArgList &args) {
@@ -2974,6 +2988,13 @@ static bool ParseDiagnosticArgs(DiagnosticOptions &Opts, ArgList &Args,
       !temporarilySuppressEmbeddedRestrictionDiagnostics(Args))
     Opts.WarningGroupControlRules.emplace_back(WarningGroupBehavior::AsWarning,
                                                DiagGroupID::EmbeddedRestrictions);
+
+  // With the ObjCDirect feature, warn about uses of members declared
+  // 'objc_direct' in a header that need the runtime. Without it, the group is
+  // opt-in.
+  if (isObjCDirectEnabled(Args) && !Args.hasArg(OPT_suppress_warnings))
+    Opts.WarningGroupControlRules.emplace_back(WarningGroupBehavior::AsWarning,
+                                               DiagGroupID::ObjCDirect);
 
   // If -no-allocations was specified, make the HeapAllocation warnings into
   // errors.

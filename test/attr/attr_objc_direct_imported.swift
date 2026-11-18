@@ -9,16 +9,25 @@
 // RUN: %target-swift-frontend -typecheck -verify -I %t \
 // RUN:   -import-objc-header %S/../Inputs/objc_direct.h %t/main.swift \
 // RUN:   -verify-additional-file %t/PartlyDirect.h
+
+// Uses of members declared 'objc_direct' in a header are warnings in the
+// ObjCDirect group, which the feature turns on. '-Werror ObjCDirect' makes them
+// errors with or without the feature, and so does the next language mode.
+// RUN: %target-swift-frontend -typecheck -verify -I %t \
+// RUN:   -import-objc-header %S/../Inputs/objc_direct.h %t/warnings.swift \
+// RUN:   -enable-experimental-feature ObjCDirect -verify-ignore-unrelated
 // RUN: %target-swift-frontend -typecheck -verify -I %t \
 // RUN:   -import-objc-header %S/../Inputs/objc_direct.h %t/main.swift \
-// RUN:   -enable-experimental-feature ObjCDirect -verify-additional-prefix enabled- \
-// RUN:   -verify-ignore-unrelated
-
-// Without the feature: warnings, which '-Werror ObjCDirect' makes errors.
+// RUN:   -enable-experimental-feature ObjCDirect -Werror ObjCDirect \
+// RUN:   -verify-additional-prefix enabled- -verify-ignore-unrelated
 // RUN: %target-swift-frontend -typecheck -verify -I %t \
 // RUN:   -import-objc-header %S/../Inputs/objc_direct.h %t/main.swift \
 // RUN:   -Werror ObjCDirect -verify-additional-prefix enabled- \
 // RUN:   -verify-ignore-unrelated
+// RUN: %if swift7 %{ %target-swift-frontend -typecheck -verify -I %t \
+// RUN:   -import-objc-header %S/../Inputs/objc_direct.h %t/main.swift \
+// RUN:   -swift-version 7 -verify-additional-prefix enabled- \
+// RUN:   -verify-ignore-unrelated %}
 
 //--- Lib.swift
 
@@ -60,6 +69,17 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSInteger)widgetSpareCapacity __attribute__((objc_direct));
 @end
 NS_ASSUME_NONNULL_END
+
+//--- warnings.swift
+
+import Foundation
+
+func warnings() {
+  _ = #selector(Bar.directMethod)
+  // expected-warning@-1 {{argument of '#selector' refers to instance method 'directMethod()' that is a direct method}}
+  _ = #keyPath(Bar.directProperty)
+  // expected-warning@-1 {{argument of '#keyPath' refers to property 'directProperty' that is direct}}
+}
 
 //--- main.swift
 
@@ -142,12 +162,13 @@ func anyObjectUses(_ object: AnyObject) {
   _ = object.widgetSpareCapacity // expected-error {{value of type 'AnyObject' has no member 'widgetSpareCapacity'}}
 }
 
-// A Swift '@objcDirect' member of another module.
+// A Swift '@objcDirect' member of another module, whose misuse is an error
+// even without the feature.
 func libraryUses() {
   _ = #selector(C.f)
-  // expected-enabled-error@-1 {{argument of '#selector' refers to instance method 'f()' that is a direct method}}
-  // expected-enabled-note@Lib.C.f:2 {{a direct method is not added to its class's Objective-C method list}}
+  // expected-error@-1 {{argument of '#selector' refers to instance method 'f()' that is a direct method}}
+  // expected-note@Lib.C.f:2 {{a direct method is not added to its class's Objective-C method list}}
   _ = #keyPath(C.q)
-  // expected-enabled-error@-1 {{argument of '#keyPath' refers to property 'q' that is direct}}
-  // expected-enabled-note@Lib.C.q:2 {{key-value coding cannot reach the property}}
+  // expected-error@-1 {{argument of '#keyPath' refers to property 'q' that is direct}}
+  // expected-note@Lib.C.q:2 {{key-value coding cannot reach the property}}
 }

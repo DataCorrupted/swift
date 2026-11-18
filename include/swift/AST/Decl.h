@@ -3435,9 +3435,6 @@ public:
   /// that looks it up by selector must be diagnosed or skipped.
   bool isObjCDirectDispatched() const;
 
-  /// Whether the module being compiled enables the ObjCDirect feature.
-  bool isObjCDirectFeatureEnabled() const;
-
   /// Note whether this declaration is known to be exposed to Objective-C.
   void setIsObjC(bool Value);
 
