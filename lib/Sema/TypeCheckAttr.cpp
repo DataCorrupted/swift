@@ -2013,7 +2013,7 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
   // explicit '@objc' does: Objective-C interop and, unless that requirement is
   // turned off, an import of Foundation.
   diagnoseObjCAttrWithoutFoundation(
-      attr, VD, ObjCReason(ObjCReason::ExplicitlyObjC, attr),
+      attr, VD, ObjCReason(ObjCReason::ExplicitlyObjCDirect, attr),
       DiagnosticBehavior::Unspecified);
   if (attr->isInvalid())
     return;
@@ -2048,7 +2048,8 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
 
   // Semantic rather than syntactic, so it also covers @NSManaged.
   if (VD->isDynamic()) {
-    diagnoseAndRemoveAttr(attr, diag::objc_direct_dynamic, VD);
+    diagnoseAndRemoveAttr(attr, diag::objc_direct_dynamic, VD,
+                          VD->getAttrs().hasAttribute<NSManagedAttr>());
     return;
   }
 
@@ -6220,7 +6221,8 @@ void AttributeChecker::checkBackDeployedAttrs(
     }
 
     if (VD->isObjC()) {
-      diagnoseAndRemoveAttr(Attr, diag::attr_incompatible_with_objc, Attr, VD);
+      diagnoseAndRemoveAttr(Attr, diag::attr_incompatible_with_objc, Attr, VD,
+                            VD->getAttrs().hasAttribute<ObjCDirectAttr>());
       continue;
     }
 

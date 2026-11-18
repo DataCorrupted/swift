@@ -296,8 +296,8 @@ enum class ImplicitlyFinalReason : unsigned {
 }
 
 /// Whether \p D is declared in an '@objc @implementation' extension, where
-/// 'final' marks a Swift-only helper rather than an implementation of the
-/// header's declaration.
+/// 'final' marks a helper rather than an implementation of the header's
+/// declaration.
 static bool isMemberOfObjCImplementation(const ValueDecl *D) {
   auto *ED = dyn_cast<ExtensionDecl>(D->getDeclContext());
   return ED && ED->isObjCImplementation();

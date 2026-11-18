@@ -80,6 +80,8 @@ public:
     /// Has an explicit '@objc' attribute added by an access note, rather than
     /// written in source code.
     ExplicitlyObjCByAccessNote,
+    /// Has an explicit '@objcDirect' attribute.
+    ExplicitlyObjCDirect,
 
     // These kinds do not appear in diagnostics.
 
@@ -118,6 +120,7 @@ private:
     case ExplicitlyGKInspectable:
     case MemberOfObjCImplementationExtension:
     case ExplicitlyObjCByAccessNote:
+    case ExplicitlyObjCDirect:
       return true;
 
     case MemberOfObjCProtocol:

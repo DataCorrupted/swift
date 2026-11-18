@@ -5270,6 +5270,16 @@ public:
     SmallVector<AbstractFunctionDecl *, 8> allMethods;
     DC->lookupAllObjCMethods(*selector, allMethods);
 
+    // A message can't reach a direct method, and '#selector' can't name one.
+    AbstractFunctionDecl *directMethod = nullptr;
+    llvm::erase_if(allMethods, [&](AbstractFunctionDecl *method) {
+      if (!method->isObjCDirectDispatched())
+        return false;
+      if (!directMethod)
+        directMethod = method;
+      return true;
+    });
+
     // If we didn't find any methods, complain.
     if (allMethods.empty()) {
       // If this was Selector(("selector-name")), suppress, the
@@ -5282,6 +5292,13 @@ public:
                                        diag::selector_literal_undeclared,
                                        *selector);
         addSelectorConstruction(diag);
+      }
+      // An accessor has no declaration of its own to point at.
+      if (directMethod) {
+        const Decl *noteDecl = directMethod;
+        if (auto *accessor = dyn_cast<AccessorDecl>(directMethod))
+          noteDecl = accessor->getStorage();
+        noteDecl->diagnose(diag::selector_literal_objc_direct, directMethod);
       }
 
       // If the result was from a Selector("selector-name"), add a
@@ -6337,8 +6354,11 @@ static void maybeDiagnoseCallToKeyValueObserveMethod(const Expr *E,
     /// new and certain, applies to every call.
     unsigned EnclosingCalls = 0;
 
+    SourceFile *SF;
+
   public:
-    KVOObserveCallWalker(ASTContext &ctx) : C(ctx) {}
+    KVOObserveCallWalker(const DeclContext *DC)
+        : C(DC->getASTContext()), SF(DC->getParentSourceFile()) {}
 
     void maybeDiagnoseCallExpr(CallExpr *expr, bool isNested) {
       auto fn = expr->getCalledValue(/*skipFunctionConversions=*/true);
@@ -6438,7 +6458,11 @@ static void maybeDiagnoseCallToKeyValueObserveMethod(const Expr *E,
                         stringUse == KeyPathStringUse::KVC, isError)
               .highlight(directComponent->getLoc())
               .limitBehaviorIf(!isError, DiagnosticBehavior::Warning);
-          if (isError)
+          // Skip the non-'@objc dynamic' warning, which would say the same,
+          // unless the direct warning is ignored, as it is by default without
+          // the feature.
+          if (isError ||
+              C.Diags.isDiagnosticGroupEnabled(SF, DiagGroupID::ObjCDirect))
             continue;
         }
         if (!needsKVOCompliance || isNested || lookedThrough)
@@ -6484,7 +6508,7 @@ static void maybeDiagnoseCallToKeyValueObserveMethod(const Expr *E,
     }
   };
 
-  KVOObserveCallWalker Walker(DC->getASTContext());
+  KVOObserveCallWalker Walker(DC);
   const_cast<Expr *>(E)->walk(Walker);
 }
 

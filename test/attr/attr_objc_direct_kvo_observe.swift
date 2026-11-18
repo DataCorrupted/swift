@@ -9,7 +9,8 @@
 // RUN: %target-swift-frontend -emit-module -module-name Lib -o %t \
 // RUN:   -enable-experimental-feature ObjCDirect %t/Lib.swift
 // RUN: %target-swift-frontend -typecheck -verify -I %t \
-// RUN:   -import-objc-header %t/Gauge.h %t/client.swift
+// RUN:   -import-objc-header %t/Gauge.h %t/client.swift \
+// RUN:   -verify-additional-prefix default-
 // RUN: %target-swift-frontend -typecheck -verify -I %t \
 // RUN:   -import-objc-header %t/Gauge.h %t/client.swift \
 // RUN:   -Wwarning ObjCDirect -verify-additional-prefix warn-
@@ -116,10 +117,11 @@ import Foundation
 import Lib
 
 // Without the feature, a key path through a direct property is just a warning.
+// Enabling that warning replaces the non-'@objc dynamic' one.
 func observeLibrary(_ m: LibModel) {
   _ = m.observe(\.count, options: [.new]) { _, _ in }
   // expected-warn-warning@-1 {{passing reference to direct property 'count' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
-  // expected-warning@-2 {{passing reference to non-'@objc dynamic' property 'count' to KVO method 'observe(_:options:changeHandler:)' may lead to unexpected behavior or runtime trap}}
+  // expected-default-warning@-2 {{passing reference to non-'@objc dynamic' property 'count' to KVO method 'observe(_:options:changeHandler:)' may lead to unexpected behavior or runtime trap}}
 }
 
 func observeImported(_ g: Gauge) {

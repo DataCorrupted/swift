@@ -22,7 +22,8 @@
 // RUN: %target-swift-frontend -emit-module -o %t/plain/DirectLib.swiftmodule \
 // RUN:   -module-name DirectLib %t/plain/DirectLib.swift
 // RUN: %target-swift-frontend -typecheck -verify \
-// RUN:   -I %t/plain -enable-experimental-feature ObjCDirect %t/Client.swift
+// RUN:   -I %t/plain -verify-additional-prefix plain- \
+// RUN:   -enable-experimental-feature ObjCDirect %t/Client.swift
 
 /// With '@testable import', the library's internal members are visible too.
 // RUN: %empty-directory(%t/testable)
@@ -51,6 +52,7 @@ import Foundation
 
 @objc public class DirectCounter: NSObject {
   @objcDirect public var count: Int = 0
+  @objcDirect public var pendingTally: Int = 0
 }
 
 @objc open class DirectWidget: NSObject {
@@ -90,6 +92,15 @@ class Kid: DirectWidget {
   // expected-direct-error@-1 {{initializer overrides an '@objcDirect' initializer}}
   // expected-direct-note@DirectLib.DirectWidget.init:2 {{overridden declaration is here}}
   override init(value: Int) { super.init(value: value) }
+}
+
+// The note on a direct accessor points at its property.
+func tallySelector() {
+  _ = Selector("pendingTally")
+  // expected-direct-warning@-1 {{no method declared with Objective-C selector 'pendingTally'}}
+  // expected-direct-note@-2 {{wrap the selector name in parentheses to suppress this warning}}
+  // expected-plain-warning@-3 {{use '#selector' instead of explicitly constructing a 'Selector'}}
+  // expected-direct-note@DirectLib.DirectCounter.pendingTally:2 {{getter for property 'pendingTally' is direct, so a message with this selector doesn't reach it}}
 }
 
 // A direct member clashes with another module's member only if this file can

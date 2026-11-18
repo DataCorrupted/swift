@@ -811,6 +811,12 @@ WARNING(selector_literal_invalid,none,
         "string literal is not a valid Objective-C selector", ())
 WARNING(selector_literal_undeclared,none,
         "no method declared with Objective-C selector %0", (ObjCSelector))
+NOTE(anyobject_lookup_objc_direct,none,
+     "%kind0 is direct, so 'AnyObject' lookup doesn't find it",
+     (const ValueDecl *))
+NOTE(selector_literal_objc_direct,none,
+     "%kind0 is direct, so a message with this selector doesn't reach it",
+     (const ValueDecl *))
 WARNING(selector_literal_deprecated,Deprecation,
         "use of string literal for Objective-C selectors is deprecated; "
         "use '#selector' or explicitly construct a 'Selector'", ())
@@ -2212,6 +2218,11 @@ NOTE(objc_implementation_missing_impl,none,
 NOTE(objc_implementation_missing_impl_either,none,
      "missing %kind0 or %1",
      (ValueDecl *, ValueDecl *))
+NOTE(objc_implementation_direct_final,none,
+     "%select{'final'|'static'}1 makes %kind0 a helper, not an implementation "
+     "of the header's declaration; %select{remove 'final'|use 'class' instead "
+     "of 'static'}1",
+     (const ValueDecl *, bool))
 
 ERROR(objc_implementation_class_or_instance_mismatch,none,
       "%kind0 does not match %kindonly1 declared in header",
@@ -2676,9 +2687,10 @@ ERROR(objc_direct_on_accessor,none,
       "%kindonly0 to make both accessors direct",
       (const ValueDecl *))
 ERROR(objc_direct_dynamic,none,
-      "'@objcDirect' cannot be applied to a 'dynamic' %kindonly0; 'dynamic' "
-      "requires dispatch through the Objective-C runtime",
-      (const ValueDecl *))
+      "'@objcDirect' cannot be applied to %select{a 'dynamic'|an '@NSManaged'}1 "
+      "%kindonly0; %select{'dynamic'|'@NSManaged'}1 requires dispatch through "
+      "the Objective-C runtime",
+      (const ValueDecl *, bool))
 ERROR(objc_direct_dynamic_replacement,none,
       "'@objcDirect' cannot be applied to a '@_dynamicReplacement' %kindonly0; "
       "the replacement is installed through the Objective-C runtime",
@@ -4773,8 +4785,8 @@ ERROR(attr_incompatible_with_override,none,
       (DeclAttribute))
 
 ERROR(attr_incompatible_with_objc,none,
-      "'%0' must not be used on an '@objc' %kindonly1",
-      (DeclAttribute, const ValueDecl *))
+      "'%0' must not be used on an %select{'@objc'|'@objcDirect'}2 %kindonly1",
+      (DeclAttribute, const ValueDecl *, bool))
 
 ERROR(attr_unusable_in_protocol,none,
       "'%0' cannot be used inside a protocol declaration",
@@ -6298,8 +6310,8 @@ NOTE(not_objc_function_type_async,none,
      "'async' function types cannot be represented "
      "in %" FOREIGN_LANG_SELECT "0", (ForeignLanguage))
 ERROR(actor_isolated_objc,none,
-      "actor-isolated %kind0 cannot be '@objc'",
-       (const ValueDecl *))
+      "actor-isolated %kind0 cannot be %select{'@objc'|'@objcDirect'}1",
+       (const ValueDecl *, bool))
 NOTE(protocol_witness_async_conflict,none,
      "candidate is %select{not |}0'async', but%select{| '@objc'}1 protocol "
      "requirement is%select{| not}0",
@@ -7453,7 +7465,7 @@ ERROR(objc_cannot_infer_name_raw_identifier,none,
       (const ValueDecl *))
 
 // If you change this, also change enum ObjCReason
-#define OBJC_ATTR_SELECT "select{marked '@c'|marked '@cxx'|marked '@_cdecl'|marked dynamic|marked '@objc'|marked '@objcMembers'|marked '@IBOutlet'|marked '@IBAction'|marked '@IBSegueAction'|marked '@NSManaged'|a member of an '@objc' protocol|implicitly '@objc'|an '@objc' override|an implementation of an '@objc' requirement|marked '@IBInspectable'|marked '@GKInspectable'|in an '@objc' extension of a class (without '@nonobjc')|in an '@objc @implementation' extension of a class (without final or '@nonobjc')|marked '@objc' by an access note}"
+#define OBJC_ATTR_SELECT "select{marked '@c'|marked '@cxx'|marked '@_cdecl'|marked dynamic|marked '@objc'|marked '@objcMembers'|marked '@IBOutlet'|marked '@IBAction'|marked '@IBSegueAction'|marked '@NSManaged'|a member of an '@objc' protocol|implicitly '@objc'|an '@objc' override|an implementation of an '@objc' requirement|marked '@IBInspectable'|marked '@GKInspectable'|in an '@objc' extension of a class (without '@nonobjc')|in an '@objc @implementation' extension of a class (without final or '@nonobjc')|marked '@objc' by an access note|marked '@objcDirect'}"
 
 ERROR(objc_invalid_on_var,none,
       "property cannot be %" OBJC_ATTR_SELECT "0 "

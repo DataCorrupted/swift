@@ -6810,6 +6810,10 @@ static void diagnosePotentialWitness(NormalProtocolConformance *conformance,
                     req->getAttrs().hasAttribute<OptionalAttr>(),
                     req->getName(), proto->getName());
 
+  // A direct member can't be private.
+  bool isDirect =
+      witness->getAttrs().hasAttribute<ObjCDirectAttr>(/*AllowInvalid=*/true);
+
   // Describe why the witness didn't satisfy the requirement.
   WitnessChecker::RequirementEnvironmentCache oneUseCache;
   auto dc = conformance->getDeclContext();
@@ -6839,7 +6843,7 @@ static void diagnosePotentialWitness(NormalProtocolConformance *conformance,
   }
 
   // If adding 'private', 'fileprivate', or 'internal' can help, suggest that.
-  if (access > AccessLevel::FilePrivate &&
+  if (!isDirect && access > AccessLevel::FilePrivate &&
       !witness->getAttrs().hasAttribute<AccessControlAttr>()) {
     witness
         ->diagnose(diag::req_near_match_access, witness->getName(), access)

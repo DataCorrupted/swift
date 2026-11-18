@@ -90,8 +90,8 @@ class ClientSub: LibBase {
 
 import Foundation
 
-// Not made final here, or this would become a Swift-only helper and leave the
-// header's method unimplemented.
+// Not made final here, or this would become a helper and leave the header's
+// method unimplemented.
 @objc @implementation extension Widget {
   @objcDirect func direct() -> Int32 { 1 }
 }

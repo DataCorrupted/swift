@@ -4538,6 +4538,19 @@ bool MissingMemberFailure::diagnoseAsError() {
     emitDiagnostic(diagnostic, baseType, getName())
         .highlight(getSourceRange())
         .highlight(nameLoc.getSourceRange());
+    // 'AnyObject' lookup skips direct members, which have no method-list
+    // entry, so say if one has the name.
+    if (baseType->isAnyObject()) {
+      SmallVector<ValueDecl *, 4> members;
+      for (auto import : namelookup::getAllImports(getDC()))
+        import.importedModule->lookupClassMember(
+            import.accessPath, getName().getFullName(), members);
+      auto direct = llvm::find_if(members, [](ValueDecl *member) {
+        return member->isObjC() && member->isObjCDirectDispatched();
+      });
+      if (direct != members.end())
+        emitDiagnosticAt(*direct, diag::anyobject_lookup_objc_direct, *direct);
+    }
     const auto &ctx = getSolution().getDC()->getASTContext();
     if (!ctx.LangOpts.DisableExperimentalClangImporterDiagnostics) {
       ctx.getClangModuleLoader()->diagnoseMemberValue(getName().getFullName(),

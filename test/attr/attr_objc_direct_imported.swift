@@ -7,7 +7,8 @@
 // RUN:   -module-name Lib -enable-experimental-feature ObjCDirect %t/Lib.swift
 
 // RUN: %target-swift-frontend -typecheck -verify -I %t \
-// RUN:   -import-objc-header %S/../Inputs/objc_direct.h %t/main.swift
+// RUN:   -import-objc-header %S/../Inputs/objc_direct.h %t/main.swift \
+// RUN:   -verify-additional-file %t/PartlyDirect.h
 // RUN: %target-swift-frontend -typecheck -verify -I %t \
 // RUN:   -import-objc-header %S/../Inputs/objc_direct.h %t/main.swift \
 // RUN:   -enable-experimental-feature ObjCDirect -verify-additional-prefix enabled- \
@@ -50,7 +51,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setLimit:(NSInteger)limit __attribute__((objc_direct));
 // The property is direct, but the setter is plain.
 @property (nonatomic, direct) NSInteger depth;
+// expected-note@-1 {{property 'depth' is direct, so 'AnyObject' lookup doesn't find it}}
 - (void)setDepth:(NSInteger)depth;
+- (NSInteger)widgetPeek __attribute__((objc_direct));
+// expected-note@-1 {{instance method 'widgetPeek()' is direct, so 'AnyObject' lookup doesn't find it}}
+@property (readonly) NSInteger widgetSpareCapacity;
+// expected-note@-1 {{property 'widgetSpareCapacity' is direct, so 'AnyObject' lookup doesn't find it}}
+- (NSInteger)widgetSpareCapacity __attribute__((objc_direct));
 @end
 NS_ASSUME_NONNULL_END
 
@@ -130,6 +137,9 @@ extension PDWidget {
 // plain setter.
 func anyObjectUses(_ object: AnyObject) {
   _ = object.depth // expected-error {{value of type 'AnyObject' has no member 'depth'}}
+  // It skips a direct method too, and a property whose accessors are all direct.
+  _ = object.widgetPeek() // expected-error {{value of type 'AnyObject' has no member 'widgetPeek'}}
+  _ = object.widgetSpareCapacity // expected-error {{value of type 'AnyObject' has no member 'widgetSpareCapacity'}}
 }
 
 // A Swift '@objcDirect' member of another module.

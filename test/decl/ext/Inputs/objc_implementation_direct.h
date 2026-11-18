@@ -29,6 +29,11 @@
 - (void)other;
 @end
 
+@interface DirectImplFinal : NSObject
+- (void)freeze __attribute__((objc_direct));
++ (void)tick __attribute__((objc_direct));
+@end
+
 @interface DirectImplAccessors : NSObject
 
 // Only one accessor is direct.

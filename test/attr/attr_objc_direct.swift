@@ -28,7 +28,7 @@ class ObjCDirectClass: NSObject {
 
   @objcDirect
   public final func variadic(format: String, args: CVarArg...) { return }
-  // expected-error@-1 {{instance method cannot be marked '@objc' because it has a variadic parameter}}
+  // expected-error@-1 {{instance method cannot be marked '@objcDirect' because it has a variadic parameter}}
 
   @objcDirect
   private final func privateMethod() { return }
@@ -53,13 +53,17 @@ class ImpliedObjC: NSObject {
   // The implicit '@objc' is validated, not silently added.
   @objcDirect
   final func notRepresentableParam(x: NotObjCRepresentable) {}
-  // expected-error@-1 {{instance method cannot be marked '@objc' because the type of the parameter cannot be represented in Objective-C}}
+  // expected-error@-1 {{instance method cannot be marked '@objcDirect' because the type of the parameter cannot be represented in Objective-C}}
   // expected-note@-2 {{Swift structs cannot be represented in Objective-C}}
 
   @objcDirect
   final func notRepresentableResult() -> (Int, Int) { return (1, 2) }
-  // expected-error@-1 {{instance method cannot be marked '@objc' because its result type cannot be represented in Objective-C}}
+  // expected-error@-1 {{instance method cannot be marked '@objcDirect' because its result type cannot be represented in Objective-C}}
   // expected-note@-2 {{tuples cannot be represented in Objective-C}}
+
+  @nonobjc @objcDirect
+  final func nonObjC() {}
+  // expected-error@-1 {{declaration is marked '@objcDirect', and cannot be marked '@nonobjc'}}
 }
 
 struct NotObjCRepresentable {}
@@ -178,7 +182,7 @@ class DynamicClass: NSObject {
 
   // '@NSManaged' implies 'dynamic'.
   @objcDirect @NSManaged var managed: NSString
-  // expected-error@-1 {{'@objcDirect' cannot be applied to a 'dynamic' property}}
+  // expected-error@-1 {{'@objcDirect' cannot be applied to an '@NSManaged' property; '@NSManaged' requires dispatch through the Objective-C runtime}}
 }
 
 class AccessLevelClass: NSObject {
@@ -479,4 +483,21 @@ class Subscripts: NSObject {
   // expected-error@-1 {{an '@objcDirect' subscript must take exactly one index}}
 
   @objcDirect subscript(a: Int) -> Int { 0 }
+}
+
+// MARK: - '@backDeployed' and actors
+
+public class BackDeployedDirect: NSObject {
+  @backDeployed(before: macOS 12.0) @objcDirect public func f() {}
+  // expected-error@-1 {{'@backDeployed' must not be used on an '@objcDirect' instance method}}
+}
+
+// In an '@objc' actor, a direct member must be 'nonisolated': an
+// actor-isolated '@objc' member must be 'async', which a direct one can't be.
+// REQUIRES: concurrency
+@objc public actor DirectActor: NSObject {
+  @objcDirect public func isolatedPing() {}
+  // expected-error@-1 {{actor-isolated instance method 'isolatedPing()' cannot be '@objcDirect'}}
+  // expected-note@-2 {{mark instance method 'isolatedPing()' 'nonisolated'}} {{15-15=nonisolated }}
+  @objcDirect nonisolated public func ping() {}
 }

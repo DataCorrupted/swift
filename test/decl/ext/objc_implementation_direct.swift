@@ -58,6 +58,21 @@ extension DirectImplReader: DirectImplReadable {}
   // expected-error@-1 {{method 'extra()' with Objective-C selector 'other' conflicts with method 'other()' with the same Objective-C selector}}
 }
 
+// '@objcDirect' implies 'final' elsewhere, but here 'final' makes a helper,
+// as 'static' does.
+@objc @implementation extension DirectImplFinal {
+  // expected-error@-1 {{extension for main class interface does not provide all required implementations}}
+  // expected-note@-2 {{missing instance method 'freeze()'}}
+  // expected-note@-3 {{missing class method 'tick()'}}
+  // expected-note@-4 {{add stubs for missing '@implementation' requirements}}
+  @objcDirect final func freeze() {}
+  // expected-note@-1 {{'final' makes instance method 'freeze()' a helper, not an implementation of the header's declaration; remove 'final'}} {{15-21=}}
+  // expected-error@-2 {{method 'freeze()' with Objective-C selector 'freeze' conflicts with previous declaration with the same Objective-C selector}}
+  @objcDirect static func tick() {}
+  // expected-note@-1 {{'static' makes static method 'tick()' a helper, not an implementation of the header's declaration; use 'class' instead of 'static'}} {{15-21=class}}
+  // expected-error@-2 {{method 'tick()' with Objective-C selector 'tick' conflicts with previous declaration with the same Objective-C selector}}
+}
+
 // The header can make each accessor direct on its own.
 @objc @implementation extension DirectImplAccessors {
   var directGetter: Int32 { get { 0 } set {} }

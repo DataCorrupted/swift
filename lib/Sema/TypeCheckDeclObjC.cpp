@@ -67,6 +67,7 @@ swift::behaviorLimitForObjCReason(ObjCReason reason, ASTContext &ctx) {
   case ObjCReason::WitnessToObjC:
   case ObjCReason::ImplicitlyObjC:
   case ObjCReason::MemberOfObjCExtension:
+  case ObjCReason::ExplicitlyObjCDirect:
     return DiagnosticBehavior::Unspecified;
 
   case ObjCReason::ExplicitlyIBInspectable:
@@ -106,6 +107,7 @@ unsigned swift::getObjCDiagnosticAttrKind(ObjCReason reason) {
   case ObjCReason::MemberOfObjCExtension:
   case ObjCReason::MemberOfObjCImplementationExtension:
   case ObjCReason::ExplicitlyObjCByAccessNote:
+  case ObjCReason::ExplicitlyObjCDirect:
     return static_cast<unsigned>(reason);
 
   case ObjCReason::MemberOfObjCSubclass:
@@ -140,6 +142,7 @@ void ObjCReason::describe(const Decl *D) const {
   }
 
   case ObjCReason::ExplicitlyObjCByAccessNote:
+  case ObjCReason::ExplicitlyObjCDirect:
   case ObjCReason::ExplicitlyCDecl:
   case ObjCReason::ExplicitlyCxxDecl:
   case ObjCReason::ExplicitlyUnderscoreCDecl:
@@ -524,11 +527,17 @@ static bool checkObjCActorIsolation(const ValueDecl *VD, ObjCReason Reason) {
   case ActorIsolation::ActorInstance:
     if (!canExposeActorIsolatedAsObjC(VD, isolation)) {
       // Actor-isolated functions cannot be @objc.
-      VD->diagnose(diag::actor_isolated_objc, VD);
+      bool isDirect = Reason == ObjCReason::ExplicitlyObjCDirect;
+      VD->diagnose(diag::actor_isolated_objc, VD, isDirect);
       Reason.describe(VD);
-      if (auto FD = dyn_cast<FuncDecl>(VD)) {
+      // '@objcDirect' rules out 'async', so it has to be 'nonisolated'.
+      auto *var = dyn_cast<VarDecl>(VD);
+      if (isDirect && (!var || !var->hasStorage() || var->isLet()))
+        VD->diagnose(diag::note_make_witness_nonisolated, VD)
+            .fixItInsert(VD->getAttributeInsertionLoc(/*forModifier=*/true),
+                         "nonisolated ");
+      else if (auto FD = dyn_cast<FuncDecl>(VD))
         addAsyncNotes(const_cast<FuncDecl *>(FD));
-      }
 
       return true;
     }
@@ -1664,7 +1673,7 @@ shouldMarkAsObjC(const ValueDecl *VD, bool allowImplicit,
   }
   // @objcDirect implies @objc.
   if (auto attr = VD->getAttrs().getAttribute<ObjCDirectAttr>())
-    return ObjCReason(ObjCReason::ExplicitlyObjC, attr);
+    return ObjCReason(ObjCReason::ExplicitlyObjCDirect, attr);
   // A member of an @objc protocol is implicitly @objc.
   if (isMemberOfObjCProtocol) {
     if (!VD->isProtocolRequirement())
@@ -3461,6 +3470,10 @@ class ObjCImplementationChecker {
   /// Candidates with their explicit ObjC names, if any.
   llvm::SmallDenseMap<ValueDecl *, ObjCSelector, 16> unmatchedCandidates;
 
+  /// Members that 'final' keeps from being candidates although they're
+  /// '@objcDirect', e.g. '@objcDirect final func freeze()'.
+  llvm::SmallVector<ValueDecl *, 4> directFinalMembers;
+
   bool hasDiagnosed = false;
 
   bool hasInvalidLangAttr(ValueDecl *cand) {
@@ -3802,6 +3815,9 @@ private:
           // No member of an `@_objcImplementation` extension should need a
           // vtable entry.
           diagnoseVTableUse(VD);
+          if (VD->getAttrs().hasAttribute<ObjCDirectAttr>() &&
+              VD->getAttrs().hasAttribute<FinalAttr>())
+            directFinalMembers.push_back(VD);
           continue;
         }
       }
@@ -4938,6 +4954,22 @@ private:
     }
   }
 
+  /// Returns the location of 'static' on \p member if it has one, e.g.
+  /// 'static func tick()', otherwise an invalid location.
+  static SourceLoc getStaticKeywordLoc(ValueDecl *member) {
+    if (auto *func = dyn_cast<FuncDecl>(member))
+      if (func->getStaticSpelling() == StaticSpellingKind::KeywordStatic)
+        return func->getStaticLoc();
+    if (auto *var = dyn_cast<VarDecl>(member))
+      if (auto *binding = var->getParentPatternBinding())
+        if (binding->getStaticSpelling() == StaticSpellingKind::KeywordStatic)
+          return binding->getStaticLoc();
+    if (auto *subscript = dyn_cast<SubscriptDecl>(member))
+      if (subscript->getStaticSpelling() == StaticSpellingKind::KeywordStatic)
+        return subscript->getStaticLoc();
+    return SourceLoc();
+  }
+
   static Identifier getCategoryName(DeclContext *dc) {
     if (auto ED = dyn_cast<ExtensionDecl>(dc))
       return ED->getObjCCategoryName();
@@ -5014,6 +5046,23 @@ public:
         req = asyncAlternative;
       } else {
         diagnose(ext, diag::objc_implementation_missing_impl, req);
+      }
+
+      // '@objcDirect' implies 'final' elsewhere, so a member may say both, but
+      // here 'final' makes it a helper, as 'static' does.
+      auto reqName = getObjCName(req);
+      for (auto *member : directFinalMembers) {
+        if (!reqName || getObjCName(member) != reqName ||
+            member->isInstanceMember() != req->isInstanceMember())
+          continue;
+        auto staticLoc = getStaticKeywordLoc(member);
+        auto diag = diagnose(member, diag::objc_implementation_direct_final,
+                             member, staticLoc.isValid());
+        if (staticLoc.isValid())
+          diag.fixItReplace(staticLoc, "class");
+        else
+          diag.fixItRemove(
+              member->getAttrs().getAttribute<FinalAttr>()->getRange());
       }
 
       // Append stub for this requirement into eventual fix-it.

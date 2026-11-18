@@ -64,6 +64,7 @@ extension NativeReplaced {
 // A same-named method of another type is still found, and fails at run time.
 @objc class DirectOnly: NSObject {
   @objcDirect final func onlyDirect() -> Int { return 0 }
+  // expected-note@-1 {{instance method 'onlyDirect()' is direct, so 'AnyObject' lookup doesn't find it}}
   @objc final func alsoNormal() -> Int { return 0 }
 }
 
@@ -111,6 +112,19 @@ func formAccessorSelectors() {
   // expected-error@-1 {{argument of '#selector' refers to property 'directValue' whose accessors are direct}}
   _ = #selector(setter: PropertySelectorTarget.directValue)
   // expected-error@-1 {{argument of '#selector' refers to property 'directValue' whose accessors are direct}}
+}
+
+// A string naming only a direct method gets no '#selector' fix-it, which would
+// be an error, but a note on why the method doesn't count.
+@objc class StringSelectorTarget: NSObject {
+  @objcDirect final func onlyDirectHandler() {}
+  // expected-note@-1 {{instance method 'onlyDirectHandler()' is direct, so a message with this selector doesn't reach it}}
+}
+
+func formStringSelectors() {
+  _ = Selector("onlyDirectHandler")
+  // expected-warning@-1 {{no method declared with Objective-C selector 'onlyDirectHandler'}}
+  // expected-note@-2 {{wrap the selector name in parentheses to suppress this warning}}
 }
 
 // MARK: - #keyPath
