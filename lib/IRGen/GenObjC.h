@@ -20,6 +20,7 @@
 #include "swift/SIL/SILDeclRef.h"
 
 namespace llvm {
+  class Function;
   class Type;
   class Value;
 }
@@ -91,6 +92,11 @@ namespace irgen {
   /// Prepare a callee for an Objective-C method with the `objc_direct` attribute.
   Callee getObjCDirectMethodCallee(CalleeInfo &&info, const FunctionPointer &fn,
                                    llvm::Value *selfValue);
+
+  /// Returns the function to call instead of sending \p method, a message to
+  /// an imported direct initializer, otherwise null, to send the message.
+  llvm::Function *getObjCDirectInitCallee(IRGenModule &IGM,
+                                          const ObjCMethod &method);
 
   /// Emit a partial application of an Objective-C method to its 'self'
   /// argument.

@@ -889,6 +889,143 @@ Callee irgen::getObjCDirectMethodCallee(CalleeInfo &&info, const FunctionPointer
   return Callee(std::move(info), fn, selfValue, nullptr);
 }
 
+/// Returns a function that calls \p direct, Clang's callee for an imported
+/// direct designated initializer, or sends the message if 'self' is an instance
+/// of a subclass that overrides the initializer, e.g. a Swift subclass, so that
+/// the override runs. As in ObjC, it calls \p direct on an instance of exactly
+/// \p classDecl, or of a subclass without an override.
+static llvm::Function *getObjCDirectDesignatedInitDispatch(
+    IRGenModule &IGM, const clang::ObjCMethodDecl *method, ClassDecl *classDecl,
+    llvm::Function *direct) {
+  llvm::SmallString<128> name(direct->getName());
+  name += "_dispatch";
+  if (auto *existing = IGM.Module.getFunction(name))
+    return existing;
+
+  auto &ctx = IGM.getLLVMContext();
+  auto *fnType = direct->getFunctionType();
+  auto attrs = direct->getAttributes().removeFnAttributes(ctx);
+  auto *fn = llvm::Function::Create(fnType, llvm::Function::InternalLinkage,
+                                    name, &IGM.Module);
+  fn->setCallingConv(direct->getCallingConv());
+  fn->setAttributes(attrs);
+  llvm::AttrBuilder fnAttrs(ctx);
+  IGM.constructInitialFnAttributes(fnAttrs);
+  fn->addFnAttrs(fnAttrs);
+
+  IRGenFunction IGF(IGM, fn);
+  if (IGM.DebugInfo)
+    IGM.DebugInfo->emitArtificialFunction(IGF, fn);
+
+  SmallVector<llvm::Value *, 8> args;
+  for (auto &arg : fn->args())
+    args.push_back(&arg);
+  auto *dynamicClass =
+      emitHeapMetadataRefForUnknownHeapObject(IGF, args.front());
+  auto *declaringClass = emitObjCHeapMetadataRef(IGF, classDecl);
+  auto *exactBB = IGF.createBasicBlock("exact");
+  auto *lookupBB = IGF.createBasicBlock("lookup");
+  auto *messageBB = IGF.createBasicBlock("message");
+  IGF.Builder.CreateCondBr(
+      IGF.Builder.CreateICmpEQ(dynamicClass, declaringClass), exactBB,
+      lookupBB);
+
+  // No method list contains a direct method, so an implementation that the
+  // declaring class doesn't also get is an override. One from above that
+  // class, e.g. from an NSObject category, isn't. When nothing implements the
+  // selector, both lookups return the runtime's forwarding. As a message send
+  // does, the lookup uses the method cache and runs +resolveInstanceMethod:.
+  IGF.Builder.emitBlock(lookupBB);
+  auto *selector =
+      IGF.emitObjCSelectorRefLoad(method->getSelector().getAsString());
+  auto getImplementation = IGM.Module.getOrInsertFunction(
+      "class_getMethodImplementation",
+      llvm::FunctionType::get(IGM.PtrTy, {IGM.ObjCClassPtrTy, IGM.ObjCSELTy},
+                              /*isVarArg=*/false));
+  auto lookUpImplementation = [&](llvm::Value *cls) {
+    auto *impl = IGF.Builder.CreateCall(
+        getImplementation.getFunctionType(),
+        cast<llvm::Constant>(getImplementation.getCallee()), {cls, selector});
+    impl->setDoesNotThrow();
+    return impl;
+  };
+  auto *found = lookUpImplementation(dynamicClass);
+  auto *inherited = lookUpImplementation(declaringClass);
+  IGF.Builder.CreateCondBr(IGF.Builder.CreateICmpEQ(found, inherited), exactBB,
+                           messageBB);
+
+  auto emitReturn = [&](llvm::CallInst *call) {
+    call->setCallingConv(direct->getCallingConv());
+    if (fnType->getReturnType()->isVoidTy())
+      IGF.Builder.CreateRetVoid();
+    else
+      IGF.Builder.CreateRet(call);
+  };
+
+  IGF.Builder.emitBlock(exactBB);
+  auto *directCall = IGF.Builder.CreateCall(fnType, direct, args);
+  directCall->setAttributes(attrs);
+  emitReturn(directCall);
+
+  // objc_msgSend takes the selector after 'self'.
+  IGF.Builder.emitBlock(messageBB);
+  args.insert(args.begin() + 1, selector);
+  SmallVector<llvm::Type *, 8> paramTypes(fnType->params());
+  paramTypes.insert(paramTypes.begin() + 1, IGM.ObjCSELTy);
+  SmallVector<llvm::AttributeSet, 8> paramAttrs;
+  for (unsigned i = 0, e = fnType->getNumParams(); i != e; ++i) {
+    paramAttrs.push_back(attrs.getParamAttrs(i));
+    if (i == 0)
+      paramAttrs.push_back(llvm::AttributeSet());
+  }
+  auto *messageCall = IGF.Builder.CreateCall(
+      llvm::FunctionType::get(fnType->getReturnType(), paramTypes,
+                              /*isVarArg=*/false),
+      IGM.getObjCMsgSendFn(), args);
+  messageCall->setAttributes(llvm::AttributeList::get(
+      ctx, llvm::AttributeSet(), attrs.getRetAttrs(), paramAttrs));
+  emitReturn(messageCall);
+  return fn;
+}
+
+llvm::Function *irgen::getObjCDirectInitCallee(IRGenModule &IGM,
+                                               const ObjCMethod &method) {
+  // SILGen sends the message for a 'self.init' to an imported direct
+  // initializer, which no method list answers. Call Clang's symbol for it
+  // instead, in either ABI: without the precondition-thunk ABI, it's the hidden
+  // '\01-[C sel]', which links only in the image that defines it.
+  auto *ctor = dyn_cast<ConstructorDecl>(method.getMethod().getDecl());
+  if (!ctor || method.getMessageKind() != ObjCMessageKind::Normal)
+    return nullptr;
+  auto *clangMethod =
+      dyn_cast_or_null<clang::ObjCMethodDecl>(ctor->getClangDecl());
+  if (!clangMethod || !clangMethod->isDirectMethod())
+    return nullptr;
+
+  // A designated one is called directly unless a subclass overrides it. The
+  // others are always called directly: a convenience one delegates on through
+  // 'self', so a subclass's override still runs, and a factory is a class
+  // method. Look through the importer's copies of inherited ones, e.g.
+  // 'init(separator:)' in a subclass that declares no initializers.
+  auto *declared = ctor;
+  while (declared->isImplicit() && declared->hasClangNode() &&
+         declared->getOverriddenDecl())
+    declared = declared->getOverriddenDecl();
+  if (declared->isImplicit())
+    return nullptr;
+
+  llvm::Function *callee = clang::CodeGen::getObjCDirectMethodCallee(
+      IGM.getClangCGM(), clangMethod, clangMethod->getClassInterface(),
+      /*ReceiverCanBeNull=*/true, /*ClassObjectCanBeUnrealized=*/false);
+  if (!declared->isDesignatedInit())
+    return callee;
+  auto *classDecl = declared->getDeclContext()->getSelfClassDecl();
+  if (!classDecl || callee->arg_empty() || callee->hasStructRetAttr())
+    return nullptr;
+  return getObjCDirectDesignatedInitDispatch(IGM, clangMethod, classDecl,
+                                             callee);
+}
+
 /// Call [self allocWithZone: nil].
 llvm::Value *irgen::emitObjCAllocObjectCall(IRGenFunction &IGF,
                                             llvm::Value *self,

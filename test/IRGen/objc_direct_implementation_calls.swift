@@ -143,6 +143,17 @@ func mismatch(_ c: Calc) -> String { c.name() }
 // HEADER: function_ref @$sSo4CalcC3runyyyycFTo :
 func viaBlock(_ c: Calc) { c.run {} }
 
+// A 'self.init' calls the native entry point, unless the code may be inlined
+// into another module, where it sends the message.
+// HEADER-LABEL: sil hidden [ossa] @$sSo4CalcC1ME6halvedABSi_tcfC :
+// HEADER: function_ref @$sSo4CalcC1ME4baseABSi_tcfc :
+// HEADER-LABEL: sil [serialized] [ossa] @$sSo4CalcC1ME7doubledABSi_tcfC :
+// HEADER: objc_method {{.*}} #Calc.init!initializer.foreign
+extension Calc {
+  convenience init(halved: Int) { self.init(base: halved / 2) }
+  @inlinable public convenience init(doubled: Int) { self.init(base: doubled * 2) }
+}
+
 // MARK: - Visibility, renamed getters, helpers and 'await'
 
 // REQUIRES: concurrency

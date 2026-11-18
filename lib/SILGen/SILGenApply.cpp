@@ -1762,22 +1762,15 @@ public:
       }
     }
 
-    auto *ctorDecl = ctorRef->getDecl();
-    auto *declared = ctorDecl;
-    // Skip the importer's copies of inherited initializers.
-    while (declared->isImplicit() && declared->hasClangNode() &&
-           declared->getOverriddenDecl())
-      declared = declared->getOverriddenDecl();
-    // Delegation to a direct initializer is a static call in two cases:
+    // Delegation to an initializer written in Swift with '@objcDirect' is a
+    // static call, since '@objcDirect' implies 'final', and so is one to an
+    // imported initializer whose native entry point this module implements.
+    // To any other one imported from Objective-C, it stays a message send
+    // here, and IRGen calls Clang's symbol for it instead, after a check for a
+    // subclass's override if the initializer is designated.
     bool isStaticDirectInit =
-        // 1. Swift declares it with '@objcDirect', which implies 'final': no
-        //    subclass can override it.
-        ctorDecl->isObjCDirect() ||
-        // 2. A header declares it as a convenience initializer. It delegates
-        //    through 'self', so the override of a subclass still runs. Sema
-        //    rejects a delegation to a designated initializer.
-        (ctorDecl->isObjCDirectDispatched() && declared->isConvenienceInit() &&
-         !declared->isImplicit());
+        ctorRef->getDecl()->isObjCDirect() ||
+        SGF.getObjCDirectImplementationRef(constant).has_value();
 
     // Determine the callee. This is normally the allocating
     // entry point, unless we're delegating to an ObjC initializer.
