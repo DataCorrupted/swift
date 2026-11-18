@@ -114,9 +114,18 @@ CLANG_MACRO_CONDITIONAL("SWIFT_NOESCAPE", , \
                         "__has_attribute(noescape)", \
                         "__attribute__((noescape))")
 
-CLANG_MACRO_CONDITIONAL("SWIFT_OBJC_DIRECT", , \
-                        "__has_attribute(objc_direct)", \
-                        "__attribute__((objc_direct))")
+// Without the flag, Clang calls a direct method by a symbol that a Swift
+// implementation doesn't define, and only the linker notices.
+CLANG_MACRO_BODY("SWIFT_OBJC_DIRECT", \
+                 "// Code that calls a member marked SWIFT_OBJC_DIRECT or\n" \
+                 "// SWIFT_OBJC_DIRECT_PROPERTY must be compiled with\n" \
+                 "// -fobjc-direct-precondition-thunk, or it fails to link with\n" \
+                 "// undefined symbols such as -[Class selector].\n" \
+                 "# if __has_attribute(objc_direct)\n" \
+                 "#  define SWIFT_OBJC_DIRECT __attribute__((objc_direct))\n" \
+                 "# else\n" \
+                 "#  define SWIFT_OBJC_DIRECT\n" \
+                 "# endif")
 
 // A property attribute can't be spelled with __attribute__. The printer puts
 // it last in the @property list, where an empty expansion still parses.

@@ -16,8 +16,12 @@
 import ObjectiveC
 
 // The macros are guarded on __has_attribute so the header stays usable with a
-// compiler that lacks objc_direct.
-// CHECK: # if __has_attribute(objc_direct)
+// compiler that lacks objc_direct. A comment names the flag callers need.
+// CHECK: // Code that calls a member marked SWIFT_OBJC_DIRECT or
+// CHECK-NEXT: // SWIFT_OBJC_DIRECT_PROPERTY must be compiled with
+// CHECK-NEXT: // -fobjc-direct-precondition-thunk, or it fails to link with
+// CHECK-NEXT: // undefined symbols such as -[Class selector].
+// CHECK-NEXT: # if __has_attribute(objc_direct)
 // CHECK-NEXT: #  define SWIFT_OBJC_DIRECT __attribute__((objc_direct))
 // CHECK-NEXT: # else
 // CHECK-NEXT: #  define SWIFT_OBJC_DIRECT
