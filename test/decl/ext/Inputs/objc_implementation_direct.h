@@ -46,6 +46,18 @@
 @property (direct, getter=isDirty) BOOL dirty;
 @end
 
+#define DIRECT_IMPL_EXPORT __attribute__((visibility("default")))
+DIRECT_IMPL_EXPORT
+@interface DirectImplExported : NSObject
+- (int)exported __attribute__((objc_direct)) DIRECT_IMPL_EXPORT;
+- (int)exportedPublic __attribute__((objc_direct)) DIRECT_IMPL_EXPORT;
+- (int)classOnly __attribute__((objc_direct));
+@property (direct) int count;
+- (int)count __attribute__((objc_direct)) DIRECT_IMPL_EXPORT;
+@property (direct, readonly) int total DIRECT_IMPL_EXPORT;
+@property (class, direct, readonly) int live DIRECT_IMPL_EXPORT;
+@end
+
 @interface DirectImplLoader : NSObject
 - (void)loadWithCompletionHandler:(void (^)(NSInteger))handler __attribute__((objc_direct));
 @end

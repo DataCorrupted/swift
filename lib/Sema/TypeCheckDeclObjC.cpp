@@ -14,6 +14,7 @@
 // aspects of declarations.
 //
 //===----------------------------------------------------------------------===//
+#include "MiscDiagnostics.h"
 #include "TypeCheckAvailability.h"
 #include "TypeCheckConcurrency.h"
 #include "TypeCheckObjC.h"
@@ -35,6 +36,7 @@
 #include "swift/ClangImporter/ClangImporter.h"
 #include "swift/Parse/Lexer.h"
 
+#include "clang/AST/Attr.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclObjC.h"
 
@@ -4157,6 +4159,34 @@ private:
                               : reqVar->getObjCSetterSelector());
   }
 
+  /// Warns if \p cand isn't 'public', although it implements a direct method
+  /// that the header exports with 'visibility("default")'. Callers in other
+  /// images then fail to link. As in Clang, the class's attribute doesn't
+  /// count, only the method's.
+  void diagnoseHiddenDirectSymbol(ValueDecl *req, ValueDecl *cand) {
+    if (!cand->isObjCDirect() || cand->getFormalAccessScope().isPublic())
+      return;
+
+    auto isExported = [](const clang::Decl *decl) {
+      auto *attr = decl ? decl->getAttr<clang::VisibilityAttr>() : nullptr;
+      return attr && attr->getVisibility() == clang::VisibilityAttr::Default;
+    };
+    // On a property, the attribute means the header's author exports its
+    // accessors, though Clang exports only those it synthesizes.
+    auto *clangDecl = req->getClangDecl();
+    bool isHeaderExported = isExported(clangDecl);
+    if (auto *property = dyn_cast_or_null<clang::ObjCPropertyDecl>(clangDecl))
+      isHeaderExported |= isExported(property->getGetterMethodDecl()) ||
+                          isExported(property->getSetterMethodDecl());
+    if (!isHeaderExported)
+      return;
+
+    auto diag =
+        diagnose(cand, diag::objc_implementation_direct_symbol_hidden, cand);
+    fixItAccess(diag, cand, AccessLevel::Public, /*isForSetter=*/false,
+                /*shouldUseDefaultAccess=*/false, /*updateAttr=*/false);
+  }
+
   static bool areSwiftNamesEqual(DeclName lhs, DeclName rhs) {
     // Conflate `foo()` and `foo`. This allows us to diagnose
     // method-vs.-property mistakes more nicely.
@@ -4787,6 +4817,7 @@ private:
       diagnoseVTableUse(cand);
       // The storage matched, but its accessors may not have.
       diagnoseAccessorAvailability(req, cand);
+      diagnoseHiddenDirectSymbol(req, cand);
       return;
 
     case MatchOutcome::WrongSendability: {

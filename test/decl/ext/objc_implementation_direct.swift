@@ -100,6 +100,27 @@ extension DirectImplReader: DirectImplReadable {}
   // expected-error@-1 {{selector 'dirty' used in header by property with a different name; did you mean 'isDirty'?}} {{19-24=isDirty}} {{3-3=@objc(dirty) }} {{33-33=@objc(isDirty) }}
 }
 
+// A Swift implementation exports a direct symbol only if it's 'public'. As in
+// Clang, the class's 'visibility("default")' doesn't count, only the method's
+// or the property's.
+@objc @implementation extension DirectImplExported {
+  @objcDirect func exported() -> Int32 { 0 }
+  // expected-warning@-1 {{the header exports instance method 'exported()' with 'visibility("default")', but unless it's 'public', its direct symbol is exported only under '-enable-testing'}} {{15-15=public }}
+
+  @objcDirect public func exportedPublic() -> Int32 { 0 }
+
+  @objcDirect func classOnly() -> Int32 { 0 }
+
+  @objcDirect var count: Int32 { get { 0 } set {} }
+  // expected-warning@-1 {{the header exports property 'count' with 'visibility("default")', but unless it's 'public', its direct symbol is exported only under '-enable-testing'}} {{15-15=public }}
+
+  @objcDirect var total: Int32 { 0 }
+  // expected-warning@-1 {{the header exports property 'total' with 'visibility("default")', but unless it's 'public', its direct symbol is exported only under '-enable-testing'}} {{15-15=public }}
+
+  @objcDirect class var live: Int32 { 0 }
+  // expected-warning@-1 {{the header exports class property 'live' with 'visibility("default")', but unless it's 'public', its direct symbol is exported only under '-enable-testing'}} {{15-15=public }}
+}
+
 // A direct method can't be 'async', but its completion-handler form can.
 @objc @implementation extension DirectImplLoader {
   func load() async -> Int { 0 }

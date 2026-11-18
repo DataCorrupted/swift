@@ -2126,6 +2126,11 @@ ERROR(objc_implementation_required_attr_mismatch,none,
       "by the header",
       (const ValueDecl *, const ValueDecl *, bool))
 
+WARNING(objc_implementation_direct_symbol_hidden,none,
+        "the header exports %kind0 with 'visibility(\"default\")', but "
+        "unless it's 'public', its direct symbol is exported only under "
+        "'-enable-testing'",
+        (const ValueDecl *))
 ERROR(objc_implementation_accessor_selector_mismatch,none,
       "the %select{getter|setter}1 of %kind0 has Objective-C selector %2, but "
       "the header declares %3; %select{|make the property computed and }5"
