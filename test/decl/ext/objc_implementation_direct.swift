@@ -175,6 +175,15 @@ extension DirectImplReader: DirectImplReadable {}
   // expected-error@-1 {{should not be '@objcDirect'}}
 }
 
+// MARK: - Initializers declared direct in Objective-C
+
+// Objective-C code can run 'init(seed:)' on an instance, which skips the
+// initialization of its Swift storage.
+@objc @implementation extension DirectImplSeedSub {
+  // expected-warning@-1 {{Objective-C code can initialize 'DirectImplSeedSub' with direct designated initializer 'init(seed:)' of 'DirectImplSeedBase', which skips the initializers of 'DirectImplSeedSub'}}
+  final var tag = 0
+}
+
 //--- nofeature.swift
 
 import Foundation

@@ -3012,6 +3012,49 @@ bool swift::isObjCDirectMisuseError(const ValueDecl *decl) {
   return ctx.isLanguageModeAtLeast(LanguageMode::future);
 }
 
+void swift::diagnoseObjCDirectDesignatedInitAncestor(const ClassDecl *classDecl,
+                                                     const Decl *where) {
+  // Most modules don't show the warning, so skip the walk there.
+  auto &ctx = classDecl->getASTContext();
+  auto *sourceFile = where->getDeclContext()->getParentSourceFile();
+  if (!sourceFile || (!ctx.isLanguageModeAtLeast(LanguageMode::future) &&
+                      !ctx.Diags.isDiagnosticGroupEnabled(
+                          sourceFile, DiagGroupID::ObjCDirect)))
+    return;
+
+  for (auto *ancestor = classDecl->getSuperclassDecl(); ancestor;
+       ancestor = ancestor->getSuperclassDecl()) {
+    if (!ancestor->hasClangNode())
+      continue;
+    for (auto *member :
+         ancestor->lookupDirect(DeclBaseName::createConstructor())) {
+      // The importer's copy of an inherited initializer is found on the class
+      // that declares it. An '@objc @implementation' member is found as the
+      // header's declaration.
+      auto *init = dyn_cast<ConstructorDecl>(member);
+      if (!init || init->isImplicit() || !init->hasClangNode() ||
+          !init->isDesignatedInit() || !init->isObjCDirectDispatched())
+        continue;
+      // A category's initializer is designated only because its class marks
+      // none. Counting it would reject every subclass of such a class as soon
+      // as a category in any module declares one.
+      auto *method =
+          dyn_cast_or_null<clang::ObjCMethodDecl>(init->getClangDecl());
+      auto *category =
+          method ? dyn_cast<clang::ObjCCategoryDecl>(method->getDeclContext())
+                 : nullptr;
+      if (category && !category->IsClassExtension())
+        continue;
+      where
+          ->diagnose(diag::objc_direct_init_designated_ancestor, classDecl,
+                     init, ancestor)
+          .warnUntilLanguageMode(LanguageMode::future);
+      diagnoseObjCDirectDesignatedInitInHeader(init);
+      return;
+    }
+  }
+}
+
 bool swift::diagnoseObjCMethodConflicts(SourceFile &sf) {
   // If there were no conflicts, we're done.
   if (sf.ObjCMethodConflicts.empty())
@@ -5334,6 +5377,11 @@ evaluate(Evaluator &evaluator, Decl *D) const {
   checker.diagnoseUnmatchedCandidates();
   checker.diagnoseUnmatchedRequirements();
   checker.diagnoseEarlyAdopterDeprecation();
+
+  // The main class's implementation initializes its Swift storage.
+  if (auto *classDecl =
+          dyn_cast_or_null<ClassDecl>(D->getImplementedObjCDecl()))
+    diagnoseObjCDirectDesignatedInitAncestor(classDecl, D);
 
   return evaluator::SideEffect();
 }

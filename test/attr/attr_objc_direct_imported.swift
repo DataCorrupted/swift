@@ -68,6 +68,19 @@ NS_ASSUME_NONNULL_BEGIN
 // expected-note@-1 {{property 'widgetSpareCapacity' is direct, so 'AnyObject' lookup doesn't find it}}
 - (NSInteger)widgetSpareCapacity __attribute__((objc_direct));
 @end
+
+// No designated initializers marked, so the direct one is designated.
+@interface PDSeed : NSObject
+- (instancetype)initWithSeed:(NSInteger)seed __attribute__((objc_direct));
+@end
+@interface PDSeedKid : PDSeed
+@end
+
+@interface PDPlain : NSObject
+@end
+@interface PDPlain (Seeding)
+- (instancetype)initWithPlainSeed:(NSInteger)seed __attribute__((objc_direct));
+@end
 NS_ASSUME_NONNULL_END
 
 //--- warnings.swift
@@ -80,6 +93,9 @@ func warnings() {
   _ = #keyPath(Bar.directProperty)
   // expected-warning@-1 {{argument of '#keyPath' refers to property 'directProperty' that is direct}}
 }
+
+class WarnedChild: Bar {}
+// expected-warning@-1 {{Objective-C code can initialize 'WarnedChild' with direct designated initializer 'init(value:)' of 'Bar', which skips the initializers of 'WarnedChild'}}
 
 //--- main.swift
 
@@ -172,3 +188,15 @@ func libraryUses() {
   // expected-error@-1 {{argument of '#keyPath' refers to property 'q' that is direct}}
   // expected-note@Lib.C.q:2 {{key-value coding cannot reach the property}}
 }
+
+// MARK: Initializers declared direct in Objective-C
+
+// Objective-C code can run 'init(value:)' on an instance of a subclass, e.g.
+// through a factory method, which skips the subclass's initializers.
+class BarChild: Bar {}
+// expected-enabled-error@-1 {{Objective-C code can initialize 'BarChild' with direct designated initializer 'init(value:)' of 'Bar', which skips the initializers of 'BarChild'}}
+class SeedGrandchild: PDSeedKid {}
+// expected-enabled-error@-1 {{Objective-C code can initialize 'SeedGrandchild' with direct designated initializer 'init(seed:)' of 'PDSeed', which skips the initializers of 'SeedGrandchild'}}
+// A category's initializer doesn't count, though Swift imports it as designated.
+class PlainChild: PDPlain {}
+

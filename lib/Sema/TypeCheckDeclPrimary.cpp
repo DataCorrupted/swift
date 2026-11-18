@@ -3510,6 +3510,8 @@ public:
         CD->diagnose(diag::actor_inheritance,
                      /*distributed=*/CD->isDistributedActor());
 
+      diagnoseObjCDirectDesignatedInitAncestor(CD, CD);
+
       // Enforce a temporary restriction on inheriting from a superclass
       // type with a pack, until we figure out the semantics of method
       // overrides in these situations.

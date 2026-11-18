@@ -2777,6 +2777,10 @@ NOTE(objc_direct_init_delegation_convenience,none,
      (const ValueDecl *))
 GROUPED_ERROR(objc_direct_init_override,ObjCDirect,none,
       "initializer overrides an '@objcDirect' initializer", ())
+GROUPED_ERROR(objc_direct_init_designated_ancestor,ObjCDirect,none,
+      "Objective-C code can initialize %0 with direct designated %kind1 of "
+      "%2, which skips the initializers of %0",
+      (const ValueDecl *, const ValueDecl *, const ValueDecl *))
 ERROR(objc_direct_protocol_requirement_selector,none,
       "%kind0 cannot be '@objcDirect': its Objective-C selector %1 is a "
       "requirement of protocol %2, and a method that implements a protocol "

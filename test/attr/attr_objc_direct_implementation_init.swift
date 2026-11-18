@@ -15,12 +15,19 @@
 // RUN:   -verify-additional-file %t/Seeds.h %t/main.swift \
 // RUN:   -enable-experimental-feature ObjCDirect -swift-version 5
 
-// Subclassing a class with a direct initializer changes nothing, with or
-// without the feature.
+// Objective-C code can run Base's direct designated initializer on an instance
+// of a subclass, which skips the subclass's initializers. With the feature,
+// that's a warning.
 // RUN: %target-swift-frontend -typecheck -verify -import-objc-header %t/Widget.h \
-// RUN:   %t/subclass.swift -enable-experimental-feature ObjCDirect
+// RUN:   %t/subclass.swift -enable-experimental-feature ObjCDirect \
+// RUN:   -verify-additional-prefix feature- -verify-ignore-unrelated
 // RUN: %target-swift-frontend -typecheck -verify -import-objc-header %t/Widget.h \
 // RUN:   %t/subclass.swift
+
+// A subclass of a base whose '@objc @implementation' is in the same module.
+// RUN: %target-swift-frontend -typecheck -verify \
+// RUN:   -import-objc-header %t/ImplBase.h -verify-additional-file %t/ImplBase.h \
+// RUN:   %t/implbase.swift -enable-experimental-feature ObjCDirect
 
 //--- Widget.h
 
@@ -197,9 +204,11 @@ extension Seeded {
 import Foundation
 
 class Sub: Base {
+  // expected-feature-warning@-1 {{Objective-C code can initialize 'Sub' with direct designated initializer 'init(seed:)' of 'Base', which skips the initializers of 'Sub'}}
   var helper = NSObject()
 }
 class TaggedLeaf: TaggedMid {}
+// expected-feature-warning@-1 {{Objective-C code can initialize 'TaggedLeaf' with direct designated initializer 'init(seed:)' of 'Base', which skips the initializers of 'TaggedLeaf'}}
 
 extension Base {
   convenience init(double seed: Int) { self.init(seed: seed * 2) }
@@ -213,3 +222,37 @@ func use() {
 }
 
 @objc @implementation extension ImplSub {}
+// expected-feature-warning@-1 {{Objective-C code can initialize 'ImplSub' with direct designated initializer 'init(seed:)' of 'Base', which skips the initializers of 'ImplSub'}}
+
+//--- ImplBase.h
+
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+@interface ImplBase : NSObject
+- (instancetype)initWithSeed:(NSInteger)seed __attribute__((objc_direct))
+    NS_DESIGNATED_INITIALIZER;
+// expected-note@-2 3 {{remove 'NS_DESIGNATED_INITIALIZER' from 'init(seed:)'; 'ImplBase' needs a designated initializer that isn't direct}}
+- (instancetype)init NS_UNAVAILABLE;
+@end
+
+@interface ImplBaseSub : ImplBase
+@end
+NS_ASSUME_NONNULL_END
+
+//--- implbase.swift
+
+import Foundation
+
+@objc @implementation extension ImplBase {
+  @objcDirect init(seed: Int) { super.init() }
+  // expected-error@-1 {{a designated initializer in an '@objc @implementation' extension can't be '@objcDirect'}}
+  // expected-note@-2 {{a subclass could neither override nor hide it}}
+}
+
+// The warning reads the header's declaration, not the implementation.
+class ImplBaseChild: ImplBase {}
+// expected-warning@-1 {{Objective-C code can initialize 'ImplBaseChild' with direct designated initializer 'init(seed:)' of 'ImplBase', which skips the initializers of 'ImplBaseChild'}}
+
+@objc @implementation extension ImplBaseSub {}
+// expected-warning@-1 {{Objective-C code can initialize 'ImplBaseSub' with direct designated initializer 'init(seed:)' of 'ImplBase', which skips the initializers of 'ImplBaseSub'}}

@@ -104,3 +104,10 @@ DIRECT_IMPL_EXPORT
 - (int)anotherPlainGetter;
 
 @end
+
+// No designated initializers marked, so the direct one is designated.
+@interface DirectImplSeedBase : NSObject
+- (instancetype)initWithSeed:(NSInteger)seed __attribute__((objc_direct));
+@end
+@interface DirectImplSeedSub : DirectImplSeedBase
+@end
