@@ -3,14 +3,17 @@
 ## Overview
 
 A direct member (`@objcDirect` in Swift, or `__attribute__((objc_direct))` in an
-Objective-C header) is called by its symbol name. It has no method list, entry,
-so nothing that looks it up at runtime can find it, and cannot be overriden. This
-group contains the diagnostics for code that relies on either.
+Objective-C header) is called by its symbol name. It has no method list entry,
+so nothing that looks it up at runtime can find it, and it can't be overridden.
+This group contains the diagnostics for code that relies on either.
 
-In a module that enables the `ObjCDirect` experimental feature, these
-diagnostics are errors. In one that doesn't, they're off by default warnings,
-such that they don't break existing code base. Enable them with
-`-Wwarning ObjCDirect`, or make them errors with `-Werror ObjCDirect`.
+Misusing a member declared in Swift, or one that this module implements with
+`@objc @implementation`, is an error in every module. Misusing a member declared
+`objc_direct` in an Objective-C header is a warning until the next language
+mode, because existing code may already reach it through the runtime. The
+warning is on by default in a module that enables the `ObjCDirect` feature, and
+off by default in one that doesn't. Enable it with `-Wwarning ObjCDirect`, or
+make it an error with `-Werror ObjCDirect`.
 
 ## Uses that need dynamic dispatch
 
@@ -19,7 +22,7 @@ such that they don't break existing code base. Enable them with
 //        @property (direct) NSInteger level;
 
 _ = #selector(Bar.directMethod)            // no method answers the selector
-_ = #keyPath(Bar.level)                    // key-value coding can't find it
+_ = #keyPath(Bar.level)                    // key-value coding can't find its accessors
 _ = bar.observe(\.level) { _, _ in }       // key-value observing can't either
 
 @objc protocol Describing { func directMethod() -> String! }
@@ -29,7 +32,9 @@ extension Bar: Describing {}               // calls through the protocol fail
 These diagnostics cover `#selector`, `#keyPath`, a key path literal passed to a
 key-value observing or coding API such as `observe(_:options:changeHandler:)`,
 `publisher(for:options:)` or `NSSortDescriptor(keyPath:ascending:)`, and
-witnessing an `@objc` protocol requirement.
+witnessing an `@objc` protocol requirement. A key-value coding API gets no
+diagnostic for a header's property that Objective-C implements, because
+key-value coding can use its instance variable.
 
 To resolve these diagnostics, do one of the following:
 - Call the member directly rather than through a selector, a key path string or
@@ -80,6 +85,11 @@ class Gadget: NSObject {
 }
 ```
 
+In a Swift class, the target also can't be a convenience initializer that
+isn't direct, because Swift doesn't check what that initializer delegates to.
+Another direct initializer gets the check itself, and an initializer that a
+header declares is dispatched by message.
+
 A subclass can't declare an initializer with the same name as a direct
 convenience initializer, so adding `@objcDirect` to one in an `open` class can
 break subclasses in other modules.
@@ -109,12 +119,12 @@ NS_ASSUME_NONNULL_END
 }
 ```
 
-Swift adds no rules for an initializer that is declared direct in an
-Objective-C header and implemented in Objective-C. Swift subclasses of its
-class inherit initializers as usual, and Swift doesn't diagnose the ways the
-initializer can run on a subclass instance and skip the subclass's
-initialization: from Objective-C, from a factory method or a convenience
-initializer that calls it, or from a Swift class method that returns `Self`.
+A Swift subclass, or an `@objc @implementation` of a subclass, gets a warning
+when an Objective-C ancestor declares a direct designated initializer, because
+Objective-C code can run that initializer on an instance of the subclass and
+skip the subclass's initialization. The warning becomes an error in the next
+language mode. A direct initializer that a category declares, on a class whose
+header marks no designated initializer, isn't counted.
 
 If such an initializer is designated, a generated header can't declare a Swift
 subclass for Objective-C: it redeclares the initializer, and Clang rejects that
@@ -122,14 +132,13 @@ with "cannot override a method that is declared direct by a superclass". Keep
 such a subclass out of the header, for example by making it `private` or
 `fileprivate`; an app target's header declares `internal` classes too.
 
-With the feature enabled, `self.init` delegation to a direct initializer
-imported from Objective-C is a static call if its header declares it as a
-convenience initializer, also through the copy a subclass gets from the
-importer. Delegation to a designated one sends a message, as without the
-feature, and fails at run time with "unrecognized selector" unless the
-instance's class implements the selector, as a Swift subclass's inherited
-override does. To make it a convenience initializer, mark all of the class's
-designated initializers `NS_DESIGNATED_INITIALIZER` and leave it out.
+`self.init` delegation to a direct initializer imported from Objective-C is a
+static call, also through the copy a subclass gets from the importer.
+Delegation to a designated one sends a message instead when the instance's
+class overrides the initializer, as a Swift subclass's inherited override
+does. The static call uses the initializer's symbol in the module's ABI: its
+`]D` symbol with `-fobjc-direct-precondition-thunk`, or else the default-ABI
+symbol, which links only in the image that defines the initializer.
 
 To resolve these diagnostics, do one of the following:
 - Make the Swift class `final`, make the direct initializer a convenience
@@ -142,5 +151,5 @@ To resolve these diagnostics, do one of the following:
   initializer in a class extension without `objc_direct_members`.
 - Delegate from a direct convenience initializer to an initializer every
   subclass can override: in a class declared in Objective-C, one the header
-  declares; in a Swift class, one that is at least `internal`, or `public` in
-  an `open` class.
+  declares; in a Swift class, a designated or direct one that is at least
+  `internal`, or `public` in an `open` class.
