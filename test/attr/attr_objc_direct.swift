@@ -125,6 +125,16 @@ class GenericClass<T>: NSObject {
   // expected-error@-2 {{'@objcDirect' cannot be applied to members of 'GenericClass', which is not exposed to Objective-C}}
 }
 
+// A rejected attribute doesn't make the member 'final', even for an override
+// checked before it.
+class GenericSub: GenericBase<Int> {
+  override func f() {}
+}
+class GenericBase<T>: NSObject {
+  @objcDirect func f() {}
+  // expected-error@-1 {{'@objcDirect' cannot be applied to members of 'GenericBase', which is not exposed to Objective-C}}
+}
+
 @objcDirect
 public func globalFunction() {}
 // expected-error@-2 {{'@objcDirect' can only be applied to members of a class declared at file scope}}
@@ -391,6 +401,36 @@ extension NSObject {
   // expected-note@-1 {{'init(raw:)' isn't in the header, so a subclass can't override it}}
   @objcDirect convenience init(viaRaw: Int) { self.init(raw: viaRaw) }
   // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
+}
+
+// A rejected '@objcDirect' doesn't make an override an error, even when the
+// subclass is checked first.
+class RejectedDirectSub: RejectedDirectBase {
+  override func spin() {}
+  override init(value: Int) { super.init(value: value) }
+  override var label: String { "sub" }
+}
+class RejectedDirectBase: RejectedDirectRoot {
+// expected-note@-1 {{add 'final' to 'RejectedDirectBase'}}
+  @objcDirect dynamic func spin() {}
+  // expected-error@-1 {{'@objcDirect' cannot be applied to a 'dynamic' instance method; 'dynamic' requires dispatch through the Objective-C runtime}}
+  @objcDirect init(value: Int) { super.init() }
+  // expected-error@-1 {{a designated '@objcDirect' initializer requires class 'RejectedDirectBase' to be 'final'}}
+  // expected-note@-2 {{a subclass could neither override nor hide it}}
+  // expected-note@-3 {{replace '@objcDirect' with '@objc' to keep 'RejectedDirectBase' subclassable}}
+  @objcDirect override var label: String { "base" }
+  // expected-error@-1 {{an '@objcDirect' property cannot override a superclass declaration}}
+}
+class RejectedDirectRoot: NSObject {
+  @objc var label: String { "root" }
+  // expected-note@-1 {{overridden declaration is here}}
+}
+class RejectedGenericSub<T>: RejectedGeneric<T> {
+  convenience init(twice: Int) { self.init() }
+}
+class RejectedGeneric<T>: NSObject {
+  @objcDirect convenience init(twice: Int) { self.init() }
+  // expected-error@-1 {{'@objcDirect' cannot be applied to members of 'RejectedGeneric', which is not exposed to Objective-C}}
 }
 
 final class FinalInits: NSObject {

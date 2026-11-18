@@ -1671,9 +1671,10 @@ shouldMarkAsObjC(const ValueDecl *VD, bool allowImplicit,
     (void) VD->isDynamic();
     return ObjCReason(ObjCReason::ExplicitlyNSManaged, attr);
   }
-  // @objcDirect implies @objc.
+  // @objcDirect implies @objc, where it can go at all.
   if (auto attr = VD->getAttrs().getAttribute<ObjCDirectAttr>())
-    return ObjCReason(ObjCReason::ExplicitlyObjCDirect, attr);
+    if (isObjCDirectApplicable(VD))
+      return ObjCReason(ObjCReason::ExplicitlyObjCDirect, attr);
   // A member of an @objc protocol is implicitly @objc.
   if (isMemberOfObjCProtocol) {
     if (!VD->isProtocolRequirement())
@@ -2946,6 +2947,36 @@ getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict,
     });
 
   return methods;
+}
+
+bool swift::isObjCDirectApplicable(const ValueDecl *VD) {
+  if (isa<DestructorDecl>(VD) || isa<AccessorDecl>(VD) ||
+      isa<ProtocolDecl>(VD->getDeclContext()))
+    return false;
+  auto *classDecl = VD->getDeclContext()->getSelfClassDecl();
+  if (!classDecl ||
+      (!classDecl->hasClangNode() &&
+       !classDecl->getDeclContext()->isModuleScopeContext()) ||
+      classDecl->isGenericContext() || !classDecl->isObjC())
+    return false;
+  auto scope = VD->getFormalAccessScope();
+  if (scope.isPrivate() || scope.isFileScope())
+    return false;
+  // The attribute checker's rejections that are cheap to repeat.
+  auto &attrs = VD->getAttrs();
+  if (attrs.hasAttribute<DynamicAttr>() ||
+      attrs.hasAttribute<NSManagedAttr>() ||
+      attrs.hasAttribute<OverrideAttr>() ||
+      attrs.hasAttribute<RequiredAttr>() ||
+      attrs.hasAttribute<IBActionAttr>() ||
+      attrs.hasAttribute<IBSegueActionAttr>() ||
+      attrs.hasAttribute<IBOutletAttr>() ||
+      attrs.hasAttribute<IBInspectableAttr>() ||
+      attrs.hasAttribute<GKInspectableAttr>())
+    return false;
+  // A designated initializer needs a final class.
+  auto *ctor = dyn_cast<ConstructorDecl>(VD);
+  return !ctor || !ctor->isDesignatedInit() || classDecl->isFinal();
 }
 
 bool swift::diagnoseObjCMethodConflicts(SourceFile &sf) {

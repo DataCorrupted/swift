@@ -321,9 +321,7 @@ static bool inferFinalAndDiagnoseIfNeeded(ValueDecl *D, ClassDecl *cls,
       }
     }
   } else if (D->getAttrs().hasAttribute<ObjCDirectAttr>() &&
-             !isMemberOfObjCImplementation(D)) {
-    // FIXME: This can run before the attribute checker rejects the attribute;
-    // an override checked first then reports the member as 'final'.
+             !isMemberOfObjCImplementation(D) && isObjCDirectApplicable(D)) {
     reason = ImplicitlyFinalReason::ObjCDirect;
   } else if (cls->isFinal()) {
     reason = ImplicitlyFinalReason::FinalClass;

@@ -219,6 +219,13 @@ bool canBeRepresentedInObjC(const ValueDecl *decl);
 /// header makes it designated and how to change that.
 void diagnoseObjCDirectDesignatedInitInHeader(const ConstructorDecl *init);
 
+/// Returns true if '@objcDirect' can go on \p VD: a member of a non-generic
+/// class exposed to Objective-C, visible to the whole module, without an
+/// attribute that rules it out, e.g. 'dynamic' or 'override', otherwise false.
+/// The attribute checker diagnoses the rest, but it can run after the
+/// inference of '@objc' or 'final'.
+bool isObjCDirectApplicable(const ValueDecl *VD);
+
 /// Attach Fix-Its to the given diagnostic that updates the name of the
 /// given declaration to the desired target name.
 ///
