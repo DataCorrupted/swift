@@ -2697,8 +2697,8 @@ static bool isKnownEndOfConstructor(ASTNode N) {
 /// A direct convenience initializer must delegate to an initializer every
 /// subclass can override, so a call like '[[Sub alloc] initWithX:1]' still
 /// initializes Sub's stored properties. In a Swift class, that initializer
-/// can't be private. In a class declared in Objective-C, the header must
-/// declare it.
+/// can't be private, and it must be designated or declared in a header. In a
+/// class declared in Objective-C, the header must declare it.
 static void checkObjCDirectInitDelegation(ClassDecl *classDecl,
                                           ConstructorDecl *ctor,
                                           BraceStmt *body) {
@@ -2782,6 +2782,11 @@ static void checkObjCDirectInitDelegation(ClassDecl *classDecl,
       ctx.Diags.diagnose(apply->getLoc(), diag::objc_direct_init_delegation);
       callee->diagnose(diag::objc_direct_init_delegation_access, callee,
                        callee->getFormalAccess());
+    } else if (callee->isConvenienceInit() && !callee->hasClangNode()) {
+      // This check doesn't follow a convenience initializer's own 'self.init'
+      // calls. A header's initializer is dispatched by message.
+      ctx.Diags.diagnose(apply->getLoc(), diag::objc_direct_init_delegation);
+      callee->diagnose(diag::objc_direct_init_delegation_convenience, callee);
     }
   }
 }

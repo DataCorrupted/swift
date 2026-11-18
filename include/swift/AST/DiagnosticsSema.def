@@ -2744,6 +2744,9 @@ NOTE(objc_direct_init_delegation_access,none,
      "%0 is '%select{private|fileprivate|internal|package}1', so a subclass "
      "%select{|in another file |in another module |outside its package }1"
      "can't override it", (const ValueDecl *, AccessLevel))
+NOTE(objc_direct_init_delegation_convenience,none,
+     "%0 is a convenience initializer that isn't '@objcDirect'",
+     (const ValueDecl *))
 GROUPED_ERROR(objc_direct_init_override,ObjCDirect,none,
       "initializer overrides an '@objcDirect' initializer", ())
 ERROR(objc_direct_protocol_requirement_selector,none,

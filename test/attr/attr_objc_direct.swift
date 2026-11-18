@@ -338,6 +338,11 @@ class NonFinalConvenience: NSObject {
     if viaHidden > 0 { self.init(value: viaHidden) } else { self.init(hidden: 0) }
     // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
   }
+  // Swift doesn't check what a plain convenience initializer delegates to.
+  convenience init(plain: Int) { self.init(value: plain) }
+  // expected-note@-1 {{'init(plain:)' is a convenience initializer that isn't '@objcDirect'}}
+  @objcDirect convenience init(viaPlain: Int) { self.init(plain: viaPlain) }
+  // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
 }
 
 // An open class can have subclasses in other modules.
