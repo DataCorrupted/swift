@@ -419,6 +419,8 @@ public:
   void visitObjCImplementationAttr(ObjCImplementationAttr *attr);
   void visitObjCMembersAttr(ObjCMembersAttr *attr);
   void visitObjCDirectAttr(ObjCDirectAttr *attr);
+  bool diagnoseObjCDirectInit(ObjCDirectAttr *attr, ConstructorDecl *ctor,
+                              ClassDecl *classDecl);
 
   void visitOptionalAttr(OptionalAttr *attr);
 
@@ -1981,6 +1983,74 @@ void swift::diagnoseObjCDirectDesignatedInitInHeader(
     init->diagnose(diag::objc_direct_init_header_none_marked, init, classDecl);
 }
 
+/// Returns true if \p ctor can't be direct, after diagnosing why, otherwise
+/// false. '@objcDirect' implies 'final', so a direct initializer can't be
+/// required, and only a final class can have a direct designated initializer.
+bool AttributeChecker::diagnoseObjCDirectInit(ObjCDirectAttr *attr,
+                                              ConstructorDecl *ctor,
+                                              ClassDecl *classDecl) {
+  // Required initializers must be inherited - incompatible with direct.
+  if (ctor->isRequired()) {
+    diagnoseAndRemoveAttr(attr, diag::objc_direct_required_init);
+    return true;
+  }
+
+  // A designated init is not allowed on an '@objc @implementation' class,
+  // because a designated init must be on a final class.
+  if (ctor->isObjCMemberImplementation()) {
+    auto methods = classDecl->lookupDirect(ctor->getObjCSelector(),
+                                           /*isInstance=*/true);
+    auto it = llvm::find_if(
+        methods, [](AbstractFunctionDecl *m) { return m->hasClangNode(); });
+    auto *imported =
+        it != methods.end() ? dyn_cast<ConstructorDecl>(*it) : nullptr;
+    bool headerDesignated = imported && imported->isDesignatedInit();
+    auto diagnoseObjCDirectInitDesignated = [&]() {
+      diagnose(attr->getLocation(),
+               diag::objc_direct_init_implementation_designated,
+               ctor->isConvenienceInit(), ctor);
+      diagnose(attr->getLocation(), diag::objc_direct_init_nonfinal_reason);
+    };
+    // If the header says it's designated, find out why and ask for a fix.
+    if (headerDesignated) {
+      diagnoseObjCDirectInitDesignated();
+      diagnoseObjCDirectDesignatedInitInHeader(imported);
+      return true;
+    }
+    // If Swift didn't say `convenience`, just ask the developer to do so
+    if (!ctor->isConvenienceInit()) {
+      diagnoseObjCDirectInitDesignated();
+      diagnose(ctor,
+               diag::objc_implementation_init_turn_designated_to_convenience)
+          .fixItInsert(ctor->getAttributeInsertionLoc(/*forModifier=*/true),
+                       "convenience ");
+      return true;
+    }
+  } else if (ctor->isDesignatedInit() && !classDecl->isFinal()) {
+    attr->setInvalid();
+    diagnose(attr->getLocation(), diag::objc_direct_init_nonfinal, classDecl);
+    diagnose(attr->getLocation(), diag::objc_direct_init_nonfinal_reason);
+    // An open class can't be made final.
+    if (classDecl->getFormalAccess() != AccessLevel::Open &&
+        classDecl->getStartLoc().isValid())
+      classDecl->diagnose(diag::objc_direct_init_nonfinal_add_final, classDecl)
+          .fixItInsert(classDecl->getStartLoc(), "final ");
+
+    // '@objcDirect' implies '@objc', so keep the initializer exposed.
+    auto *objcAttr = ctor->getAttrs().getAttribute<ObjCAttr>();
+    bool replaceWithObjC = !objcAttr || objcAttr->isImplicit();
+    auto note = diagnose(attr->getLocation(),
+                         diag::objc_direct_init_nonfinal_remove_attr, classDecl,
+                         replaceWithObjC);
+    if (replaceWithObjC)
+      note.fixItReplace(attr->getRangeWithAt(), "@objc");
+    else
+      note.fixItRemove(attr->getRangeWithAt());
+    return true;
+  }
+  return false;
+}
+
 // Note the Feature::ObjCDirect requirement is not checked here: DeclAttr.def
 // declares it with DECL_ATTR_FEATURE_REQUIREMENT, so checkDeclAttributes()
 // diagnoses and strips the attribute before this ever runs. That is also what
@@ -2070,69 +2140,9 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
     return;
   }
 
-  // '@objcDirect' implies 'final'.
-  if (auto *ctor = dyn_cast<ConstructorDecl>(VD)) {
-    // Required initializers must be inherited - incompatible with direct.
-    if (ctor->isRequired()) {
-      diagnoseAndRemoveAttr(attr, diag::objc_direct_required_init);
+  if (auto *ctor = dyn_cast<ConstructorDecl>(VD))
+    if (diagnoseObjCDirectInit(attr, ctor, classDecl))
       return;
-    }
-
-    // A designated init is not allowed on an '@objc @implementation' class,
-    // because a designated init must be on a final class.
-    if (ctor->isObjCMemberImplementation()) {
-      auto methods = classDecl->lookupDirect(ctor->getObjCSelector(),
-                                             /*isInstance=*/true);
-      auto it = llvm::find_if(
-          methods, [](AbstractFunctionDecl *m) { return m->hasClangNode(); });
-      auto *imported =
-          it != methods.end() ? dyn_cast<ConstructorDecl>(*it) : nullptr;
-      bool headerDesignated = imported && imported->isDesignatedInit();
-      auto diagnoseObjCDirectInitDesignated = [&]() {
-        diagnose(attr->getLocation(),
-                 diag::objc_direct_init_implementation_designated,
-                 ctor->isConvenienceInit(), ctor);
-        diagnose(attr->getLocation(), diag::objc_direct_init_nonfinal_reason);
-      };
-      // If the header says it's designated, find out why and ask for a fix.
-      if (headerDesignated) {
-        diagnoseObjCDirectInitDesignated();
-        diagnoseObjCDirectDesignatedInitInHeader(imported);
-        return;
-      }
-      // If Swift didn't say `convenience`, just ask the developer to do so
-      if (!ctor->isConvenienceInit()) {
-        diagnoseObjCDirectInitDesignated();
-        diagnose(ctor,
-                 diag::objc_implementation_init_turn_designated_to_convenience)
-            .fixItInsert(ctor->getAttributeInsertionLoc(/*forModifier=*/true),
-                         "convenience ");
-        return;
-      }
-    } else if (ctor->isDesignatedInit() && !classDecl->isFinal()) {
-      attr->setInvalid();
-      diagnose(attr->getLocation(), diag::objc_direct_init_nonfinal, classDecl);
-      diagnose(attr->getLocation(), diag::objc_direct_init_nonfinal_reason);
-      // An open class can't be made final.
-      if (classDecl->getFormalAccess() != AccessLevel::Open &&
-          classDecl->getStartLoc().isValid())
-        classDecl
-            ->diagnose(diag::objc_direct_init_nonfinal_add_final, classDecl)
-            .fixItInsert(classDecl->getStartLoc(), "final ");
-
-      // '@objcDirect' implies '@objc', so keep the initializer exposed.
-      auto *objcAttr = ctor->getAttrs().getAttribute<ObjCAttr>();
-      bool replaceWithObjC = !objcAttr || objcAttr->isImplicit();
-      auto note = diagnose(attr->getLocation(),
-                           diag::objc_direct_init_nonfinal_remove_attr,
-                           classDecl, replaceWithObjC);
-      if (replaceWithObjC)
-        note.fixItReplace(attr->getRangeWithAt(), "@objc");
-      else
-        note.fixItRemove(attr->getRangeWithAt());
-      return;
-    }
-  }
 
   // Cannot override a superclass declaration.
   if (auto *overridden = VD->getOverriddenDecl()) {
