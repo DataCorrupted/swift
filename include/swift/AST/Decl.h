@@ -3429,9 +3429,10 @@ public:
   bool isObjCDirect() const;
 
   /// Whether this declaration is dispatched directly: written '@objcDirect' in
-  /// Swift, or imported from Clang's objc_direct, e.g. an accessor of a direct
-  /// property. It has no method-list entry, so a use that looks it up by
-  /// selector must be diagnosed or skipped.
+  /// Swift, or imported from Clang as direct, e.g. a method marked objc_direct,
+  /// a 'direct' property, a property whose accessors are all direct, or a
+  /// subscript whose getter is direct. It has no method-list entry, so a use
+  /// that looks it up by selector must be diagnosed or skipped.
   bool isObjCDirectDispatched() const;
 
   /// Whether the module being compiled enables the ObjCDirect feature.

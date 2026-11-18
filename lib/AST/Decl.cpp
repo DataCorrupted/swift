@@ -11535,24 +11535,33 @@ bool ValueDecl::isObjCDirectDispatched() const {
   if (isObjCDirect())
     return true;
 
-  // Imported from a Clang declaration marked objc_direct. An accessor may
-  // carry either the imported getter/setter method or, failing that, the
-  // property itself, so check the storage too.
-  auto isDirectClangDecl = [](const clang::Decl *clangDecl) {
-    if (!clangDecl)
+  // A method, or an accessor with its own Clang method, follows that method,
+  // not its property. A subscript follows its getter, which is its Clang
+  // declaration.
+  if (auto *method = dyn_cast_or_null<clang::ObjCMethodDecl>(getClangDecl()))
+    return method->isDirectMethod();
+
+  // A property is direct if the header marks it direct, or if all its
+  // accessors are direct, e.g. if the header declares both accessors
+  // objc_direct but not the property.
+  if (auto *storage = dyn_cast<AbstractStorageDecl>(this)) {
+    auto *property = dyn_cast_or_null<clang::ObjCPropertyDecl>(getClangDecl());
+    if (!property)
       return false;
-    if (auto *method = dyn_cast<clang::ObjCMethodDecl>(clangDecl))
-      return method->isDirectMethod();
-    if (auto *property = dyn_cast<clang::ObjCPropertyDecl>(clangDecl))
-      return property->isDirectProperty();
-    return false;
-  };
+    if (property->isDirectProperty())
+      return true;
+    auto *getter = storage->getAccessor(AccessorKind::Get);
+    auto *setter = storage->getAccessor(AccessorKind::Set);
+    return getter && getter->isObjCDirectDispatched() &&
+           (!setter || setter->isObjCDirectDispatched());
+  }
 
-  if (isDirectClangDecl(getClangDecl()))
-    return true;
-
-  if (auto *accessor = dyn_cast<AccessorDecl>(this))
-    return isDirectClangDecl(accessor->getStorage()->getClangDecl());
+  // An accessor without its own Clang method follows its property.
+  if (auto *accessor = dyn_cast<AccessorDecl>(this)) {
+    auto *property = dyn_cast_or_null<clang::ObjCPropertyDecl>(
+        accessor->getStorage()->getClangDecl());
+    return property && property->isDirectProperty();
+  }
 
   return false;
 }

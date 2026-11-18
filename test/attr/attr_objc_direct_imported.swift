@@ -48,6 +48,9 @@ NS_ASSUME_NONNULL_BEGIN
 // Only the setter is direct.
 @property (nonatomic) NSInteger limit;
 - (void)setLimit:(NSInteger)limit __attribute__((objc_direct));
+// The property is direct, but the setter is plain.
+@property (nonatomic, direct) NSInteger depth;
+- (void)setDepth:(NSInteger)depth;
 @end
 NS_ASSUME_NONNULL_END
 
@@ -118,11 +121,15 @@ extension PDWidget {
   @_dynamicReplacement(for: init(level:)) convenience init(replacing level: Int) { self.init() }
   // expected-enabled-error@-1 {{initializer 'init(level:)' cannot be dynamically replaced because it is a direct initializer}}
 
+  // A plain property with one direct accessor is not direct.
   @_dynamicReplacement(for: level) var newLevel: Int { get { 0 } set {} }
-  // expected-enabled-error@-1 {{property 'level' cannot be dynamically replaced because it is partly direct}}
-
-  // Replaces only the getter, which isn't direct.
   @_dynamicReplacement(for: limit) var newLimit: Int { 0 }
+}
+
+// AnyObject lookup skips a property that the header marks direct, also with a
+// plain setter.
+func anyObjectUses(_ object: AnyObject) {
+  _ = object.depth // expected-error {{value of type 'AnyObject' has no member 'depth'}}
 }
 
 // A Swift '@objcDirect' member of another module.

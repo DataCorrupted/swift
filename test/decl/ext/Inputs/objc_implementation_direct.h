@@ -28,3 +28,40 @@
 @interface DirectImplClash (Other)
 - (void)other;
 @end
+
+@interface DirectImplAccessors : NSObject
+
+// Only one accessor is direct.
+@property int directGetter;
+- (int)directGetter __attribute__((objc_direct));
+@property int anotherDirectGetter;
+- (int)anotherDirectGetter __attribute__((objc_direct));
+@property int directSetter;
+- (void)setDirectSetter:(int)value __attribute__((objc_direct));
+- (NSInteger)objectAtIndexedSubscript:(NSInteger)index
+    __attribute__((objc_direct));
+- (void)setObject:(NSInteger)object atIndexedSubscript:(NSInteger)index;
+
+// The property is direct, but the setter is plain.
+@property(direct) int plainSetter;
+- (void)setPlainSetter:(int)value;
+
+// All accessors are direct, but the property is not.
+@property int directAccessors;
+- (int)directAccessors __attribute__((objc_direct));
+- (void)setDirectAccessors:(int)value __attribute__((objc_direct));
+@property int anotherDirectAccessors;
+- (int)anotherDirectAccessors __attribute__((objc_direct));
+- (void)setAnotherDirectAccessors:(int)value __attribute__((objc_direct));
+@property(readonly) int directReadOnly;
+- (int)directReadOnly __attribute__((objc_direct));
+@property(readonly) int anotherDirectReadOnly;
+- (int)anotherDirectReadOnly __attribute__((objc_direct));
+
+// The property is direct, but the getter is plain.
+@property(direct, readonly) int plainGetter;
+- (int)plainGetter;
+@property(direct, readonly) int anotherPlainGetter;
+- (int)anotherPlainGetter;
+
+@end

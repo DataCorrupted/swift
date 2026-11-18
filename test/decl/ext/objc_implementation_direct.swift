@@ -58,6 +58,44 @@ extension DirectImplReader: DirectImplReadable {}
   // expected-error@-1 {{method 'extra()' with Objective-C selector 'other' conflicts with method 'other()' with the same Objective-C selector}}
 }
 
+// The header can make each accessor direct on its own.
+@objc @implementation extension DirectImplAccessors {
+  var directGetter: Int32 { get { 0 } set {} }
+  // expected-error@-1 {{property 'directGetter' cannot be implemented in Swift because the header makes only its getter direct}}
+  // expected-note@-2 {{declare 'directGetter' in a category implemented in Objective-C}}
+
+  @objcDirect var anotherDirectGetter: Int32 { get { 0 } set {} }
+  // expected-error@-1 {{makes only its getter direct}}
+  // expected-note@-2 {{in a category}}
+
+  var directSetter: Int32 { get { 0 } set {} }
+  // expected-error@-1 {{makes only its setter direct}}
+  // expected-note@-2 {{in a category}}
+
+  subscript(index: Int) -> Int { get { 0 } set {} }
+  // expected-error@-1 {{subscript 'subscript(_:)' cannot be implemented in Swift because the header makes only its getter direct}}
+  // expected-note@-2 {{in a category}}
+
+  var plainSetter: Int32 { get { 0 } set {} }
+  // expected-error@-1 {{makes only its getter direct}}
+  // expected-note@-2 {{in a category}}
+
+  @objcDirect var directAccessors: Int32 { get { 0 } set {} }
+
+  var anotherDirectAccessors: Int32 { get { 0 } set {} }
+  // expected-error@-1 {{should be '@objcDirect'}}
+
+  @objcDirect var directReadOnly: Int32 { 0 }
+
+  var anotherDirectReadOnly: Int32 { 0 }
+  // expected-error@-1 {{should be '@objcDirect'}}
+
+  var plainGetter: Int32 { 0 }
+
+  @objcDirect var anotherPlainGetter: Int32 { 0 }
+  // expected-error@-1 {{should not be '@objcDirect'}}
+}
+
 //--- nofeature.swift
 
 import Foundation

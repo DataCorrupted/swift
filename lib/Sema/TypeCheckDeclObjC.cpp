@@ -3412,6 +3412,23 @@ fixDeclarationStaticSpelling(InFlightDiagnostic &diag, ValueDecl *VD,
   llvm_unreachable("unknown StaticSpellingKind");
 }
 
+/// Returns true if the header makes \p req direct, false if it makes \p req
+/// plain, and std::nullopt if it makes only one accessor of a property or
+/// subscript direct. The accessors decide, because the header can mark them
+/// apart from their property, e.g. '- (int)x;' after
+/// '@property(direct, readonly) int x;' makes 'x' plain.
+static std::optional<bool> getObjCDirectnessInHeader(const ValueDecl *req) {
+  auto *storage = dyn_cast<AbstractStorageDecl>(req);
+  if (!storage)
+    return req->isObjCDirectDispatched();
+  auto *getter = storage->getOpaqueAccessor(AccessorKind::Get);
+  auto *setter = storage->getOpaqueAccessor(AccessorKind::Set);
+  bool isDirect = getter && getter->isObjCDirectDispatched();
+  if (setter && setter->isObjCDirectDispatched() != isDirect)
+    return std::nullopt;
+  return isDirect;
+}
+
 namespace {
 class ObjCImplementationChecker {
   Decl *decl;
@@ -4331,8 +4348,11 @@ private:
       if (reqCtor->isRequired() != cast<ConstructorDecl>(cand)->isRequired())
         return MatchOutcome::WrongRequiredAttr;
 
-    // Swift and ObjC has to agree on directness.
-    if (req->isObjCDirectDispatched() != cand->isObjCDirect())
+    // Swift and ObjC must agree on directness. Swift cannot make only one
+    // accessor direct, so a header member with one direct accessor never
+    // matches.
+    auto isReqDirect = getObjCDirectnessInHeader(req);
+    if (!isReqDirect || *isReqDirect != cand->isObjCDirect())
       return MatchOutcome::WrongDirectness;
 
     // TODO: Diagnose that the accessors match.
@@ -4756,7 +4776,17 @@ private:
     }
 
     case MatchOutcome::WrongDirectness: {
-      bool shouldBeDirect = req->isObjCDirectDispatched();
+      auto isReqDirect = getObjCDirectnessInHeader(req);
+      if (!isReqDirect) {
+        auto *setter = cast<AbstractStorageDecl>(req)->getOpaqueAccessor(
+            AccessorKind::Set);
+        diagnose(cand, diag::objc_implementation_partly_direct, cand,
+                 setter->isObjCDirectDispatched());
+        diagnose(cand, diag::objc_implementation_partly_direct_category, req);
+        return;
+      }
+
+      bool shouldBeDirect = *isReqDirect;
 
       // Without the feature, '@objcDirect' can't be written, so say how to
       // enable it instead of offering a fix-it.
