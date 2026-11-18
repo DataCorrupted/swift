@@ -25,7 +25,6 @@
 
 // The direct selector is gone from the binary's ObjC metadata, while a normal
 // @objc selector is still there.
-// RUN: %llvm-nm -a %t/libMod.dylib > %t/syms.txt
 // RUN: strings %t/libMod.dylib | %FileCheck %s -check-prefix=SELECTORS
 
 // Compile the ObjC client to assembly and check how the call is dispatched.
@@ -39,7 +38,8 @@
 // RUN: %llvm-nm -u %t/use.o | %FileCheck %s -check-prefix=CLIENT
 // RUN: %target-clang %t/use.o %t/libMod.dylib -lobjc -framework Foundation -o %t/a.out
 
-// Not run, since that needs a test host; it prints 1, then 0 for nil.
+// test/Interpreter/objc_direct_objc_callers.swift runs such clients, a nil
+// receiver included.
 
 // HEADER: - (NSInteger)returnOne SWIFT_WARN_UNUSED_RESULT SWIFT_OBJC_DIRECT;
 // HEADER: - (void)normalMethod;

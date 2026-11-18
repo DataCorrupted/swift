@@ -2,7 +2,7 @@
 // REQUIRES: swift_feature_ObjCDirect
 
 // RUN: %target-typecheck-verify-swift -enable-experimental-feature ObjCDirect \
-// RUN:   -verify-ignore-unrelated
+// RUN:   -package-name objc_direct_pkg -verify-ignore-unrelated
 
 import Foundation
 
@@ -365,8 +365,12 @@ open class OpenConvenience: NSObject {
   public init(value: Int) { super.init() }
   init(module: Int) { super.init() }
   // expected-note@-1 {{'init(module:)' is 'internal', so a subclass in another module can't override it}}
+  package init(pkg: Int) { super.init() }
+  // expected-note@-1 {{'init(pkg:)' is 'package', so a subclass outside its package can't override it}}
   @objcDirect public convenience init(twice: Int) { self.init(value: twice * 2) }
   @objcDirect public convenience init(viaModule: Int) { self.init(module: viaModule) }
+  // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
+  @objcDirect public convenience init(viaPkg: Int) { self.init(pkg: viaPkg) }
   // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
 }
 
@@ -524,6 +528,59 @@ class Subscripts: NSObject {
   // expected-error@-1 {{an '@objcDirect' subscript must take exactly one index}}
 
   @objcDirect subscript(a: Int) -> Int { 0 }
+}
+
+// MARK: - Selector reuse
+
+// A direct member can't reuse a selector its class or a superclass declares.
+class CacheBase: NSObject {
+  @objc func refresh() {}
+  // expected-note@-1 {{method 'refresh()' declared here}}
+  @objcDirect func purge() {}
+  // expected-note@-1 2 {{method 'purge()' declared here}}
+}
+class Cache: CacheBase {
+  @objc func reload() {}
+  // expected-note@-1 {{method 'reload()' declared here}}
+}
+extension Cache {
+  @objc(reload) @objcDirect func reloadNow() {}
+  // expected-error@-1 {{method 'reloadNow()' with Objective-C selector 'reload' conflicts with method 'reload()' with the same Objective-C selector}}
+  @objc(refresh) @objcDirect func refreshNow() {}
+  // expected-error@-1 {{method 'refreshNow()' with Objective-C selector 'refresh' conflicts with method 'refresh()' from superclass 'CacheBase' with the same Objective-C selector}}
+}
+
+// Nor can a subclass member take a superclass direct member's selector,
+// whether or not it's direct.
+class PurgingCache: CacheBase {
+  @objc(purge) func purgeAll() {}
+  // expected-error@-1 {{method 'purgeAll()' with Objective-C selector 'purge' conflicts with method 'purge()' from superclass 'CacheBase' with the same Objective-C selector}}
+}
+class DirectPurgingCache: CacheBase {
+  @objc(purge) @objcDirect func purgeNow() {}
+  // expected-error@-1 {{method 'purgeNow()' with Objective-C selector 'purge' conflicts with method 'purge()' from superclass 'CacheBase' with the same Objective-C selector}}
+}
+
+// MARK: - Redeclared initializers
+
+// A subclass can't redeclare a direct convenience initializer by its Swift
+// name, even with another selector, '@nonobjc' or 'private'.
+class Redeclared: NSObject {
+  init(value: Int) { super.init() }
+  @objcDirect convenience init(twice: Int) { self.init(value: twice * 2) }
+  // expected-note@-1 3 {{overridden declaration is here}}
+}
+class OtherSelector: Redeclared {
+  @objc(initWithOther:) convenience init(twice: Int) { self.init(value: twice) }
+  // expected-error@-1 {{initializer overrides an '@objcDirect' initializer}}
+}
+class NonObjCRedeclared: Redeclared {
+  @nonobjc convenience init(twice: Int) { self.init(value: twice) }
+  // expected-error@-1 {{initializer overrides an '@objcDirect' initializer}}
+}
+class PrivateRedeclared: Redeclared {
+  private convenience init(twice: Int) { self.init(value: twice) }
+  // expected-error@-1 {{initializer overrides an '@objcDirect' initializer}}
 }
 
 // MARK: - '@backDeployed' and actors

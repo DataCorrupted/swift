@@ -59,3 +59,31 @@ import Foundation
     set { }
   }
 }
+
+// MARK: - Calls to a partly direct subscript
+
+// Swift calls each accessor as the header declares it: the direct getter by a
+// direct call, the plain setter by a message.
+// RUN: %target-swift-frontend -emit-ir -module-name M \
+// RUN:   -import-objc-header %t/Shelf.h \
+// RUN:   -enable-experimental-feature ObjCDirect %t/shelf.swift \
+// RUN:   | %FileCheck %s
+
+//--- Shelf.h
+
+#import <Foundation/Foundation.h>
+
+@interface Shelf : NSObject
+- (NSInteger)objectAtIndexedSubscript:(NSInteger)i __attribute__((objc_direct));
+- (void)setObject:(NSInteger)obj atIndexedSubscript:(NSInteger)i;
+@end
+
+//--- shelf.swift
+
+import Foundation
+
+// CHECK-LABEL: define {{.*}}@"$s1M4moveyySo5ShelfCF"(
+// CHECK: call {{.*}}@"{{(\\01)?}}-[Shelf objectAtIndexedSubscript:]{{(D_thunk)?}}"(
+// CHECK: load {{.*}}@"\01L_selector(setObject:atIndexedSubscript:)"
+// CHECK-NEXT: call {{.*}}@objc_msgSend(
+func move(_ s: Shelf) { s[0] = s[1] }

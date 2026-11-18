@@ -16,6 +16,11 @@
 // RUN:   -I %t -verify-additional-prefix direct- \
 // RUN:   -enable-experimental-feature ObjCDirect %t/Client.swift
 
+/// A client without the feature still gets the errors that hold in every
+/// module.
+// RUN: %target-swift-frontend -typecheck -verify -I %t \
+// RUN:   %t/NoFeatureClient.swift
+
 /// Control: the same library with plain @objc.
 // RUN: %empty-directory(%t/plain)
 // RUN: sed 's/@objcDirect/@objc/' %t/DirectLib.swift > %t/plain/DirectLib.swift
@@ -44,6 +49,7 @@ import Foundation
 
 @objc public class DirectGreeter: NSObject {
   @objcDirect public final func greet() {}
+  @objcDirect public final func wave() {}
 }
 
 @objc public protocol Counter {
@@ -66,6 +72,11 @@ import Foundation
   @objc func hiddenObjC() {}
   @objcDirect final func hiddenDirect() {}
   @objc private func secretObjC() {}
+}
+
+// A client without the feature takes this selector.
+@objc open class DirectBase: NSObject {
+  @objcDirect public func refresh() {}
 }
 
 //--- Client.swift
@@ -116,4 +127,34 @@ extension Shared {
   // expected-testable-error@-1 {{method 'hiddenDirect()' with Objective-C selector 'hiddenDirect' conflicts with previous declaration with the same Objective-C selector}}
   // expected-testable-note@DirectLib.Shared.hiddenDirect:2 {{'hiddenDirect()' previously declared here}}
   @objcDirect func secretObjC() {}
+}
+
+//--- NoFeatureClient.swift
+
+import Foundation
+import DirectLib
+
+class NoFeatureKid: DirectWidget {
+  init(twice: Int) { super.init(value: twice) }
+  // expected-error@-1 {{initializer overrides an '@objcDirect' initializer}}
+  // expected-note@DirectLib.DirectWidget.init:2 {{overridden declaration is here}}
+  override init(value: Int) { super.init(value: value) }
+}
+
+func viaAnyObject(_ o: AnyObject) {
+  _ = o.wave()
+  // expected-error@-1 {{value of type 'AnyObject' has no member 'wave'}}
+  // expected-note@DirectLib.DirectGreeter.wave:2 {{instance method 'wave()' is direct, so 'AnyObject' lookup doesn't find it}}
+}
+
+// A subclass or extension member can't take a direct method's selector.
+class NoFeatureRefresher: DirectBase {
+  @objc(refresh) func refreshAll() {}
+  // expected-error@-1 {{method 'refreshAll()' with Objective-C selector 'refresh' conflicts with method 'refresh()' from superclass 'DirectBase' with the same Objective-C selector}}
+  // expected-note@DirectLib.DirectBase.refresh:2 {{method 'refresh()' declared here}}
+}
+extension DirectGreeter {
+  @objc(wave) func waveAgain() {}
+  // expected-error@-1 {{method 'waveAgain()' with Objective-C selector 'wave' conflicts with method 'wave()' with the same Objective-C selector}}
+  // expected-note@DirectLib.DirectGreeter.wave:2 {{method 'wave()' declared here}}
 }

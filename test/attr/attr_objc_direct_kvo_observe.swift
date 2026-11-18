@@ -146,6 +146,17 @@ func importedKeyPaths() {
   // expected-error@-1 {{argument of '#keyPath' refers to property 'level' that is direct}}
 }
 
+// Not diagnosed, so a mistake here shows only at run time: a key path held in
+// a variable, an API the check doesn't cover, and string keys.
+func uncheckedUses(_ m: Model) {
+  let keyPath = \Model.count
+  _ = m.observe(keyPath, options: [.new]) { _, _ in }
+  _ = NSSortDescriptor(keyPath: keyPath, ascending: true)
+  _ = SortDescriptor(\Model.count)
+  _ = m.value(forKey: "count")
+  _ = NSPredicate(format: "count > 1")
+}
+
 //--- Lib.swift
 
 import Foundation

@@ -64,6 +64,15 @@ final class Inits: NSObject {
   @objcDirect init(x: Int, y: Int) { super.init() }
 }
 
+// In a class that isn't final, a direct convenience initializer loses its own
+// method-list entry, but not that of the initializer it delegates to.
+// CHECK-DAG: @_INSTANCE_METHODS_{{.*}}10Delegating = {{.*}}@"\01L_selector_data(initWithLevel:)"
+// ABSENT-NOT: L_selector_data(initWithDoubled:)
+class Delegating: NSObject {
+  @objc init(level: Int) { super.init() }
+  @objcDirect convenience init(doubled: Int) { self.init(level: doubled * 2) }
+}
+
 // The class segment is the printed @interface name, not the mangled _TtC name.
 @objc public class PlainClass: NSObject {
   // CHECK-DAG: define i64 @"-[PlainClass returnOne]D"(ptr %0)
@@ -107,6 +116,9 @@ final class Inits: NSObject {
   // CHECK-DAG: define hidden void @"-[Visibility usableFromInlineDirect]D"(ptr %0)
   // SIL-DAG: sil hidden [thunk] @-[Visibility usableFromInlineDirect]D :
   @usableFromInline @objcDirect final func usableFromInlineDirect() {}
+  // A public member in an '@_spi' group is exported too.
+  // CHECK-DAG: define void @"-[Visibility spiDirect]D"(ptr %0)
+  @_spi(Secret) @objcDirect public final func spiDirect() {}
 }
 
 // At -O, non-public direct symbols stay out of llvm.used so they can be stripped.
@@ -158,6 +170,10 @@ public class DirectProps: NSObject {
   // CHECK-DAG: define {{.*}}@"-[DirectProps readOnly]D"(ptr %0)
   @objcDirect public var readOnly: Int { 0 }
 
+  // A renamed getter's symbol uses its selector.
+  // CHECK-DAG: define {{.*}}@"-[DirectProps isFull]D"(ptr %0)
+  @objcDirect public var full: Bool { @objc(isFull) get { false } }
+
   // CHECK-DAG: define {{.*}}@"+[DirectProps shared]D"(ptr %0)
   @objcDirect public static var shared: Int { 0 }
 
@@ -179,3 +195,9 @@ extension OnlyDirect {
   @objcDirect public final func f() {}
   @objcDirect public var p: Int { 1 }
 }
+
+// MARK: Native entry points
+
+// The direct symbol of 'usableFromInlineDirect()' is hidden, but its native
+// entry point stays exported, for inlinable code in other modules.
+// CHECK-DAG: define swiftcc void @"$s{{.*}}10VisibilityC22usableFromInlineDirectyyF"(

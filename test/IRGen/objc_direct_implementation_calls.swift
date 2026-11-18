@@ -42,6 +42,7 @@ typedef struct { long a, b, c; } Triple;
 - (NSString *)name __attribute__((objc_direct));
 + (long)make __attribute__((objc_direct));
 @property (direct) long count;
+- (void)runBlock:(void (^)(void))block __attribute__((objc_direct));
 @end
 
 @interface Calc (Extra)
@@ -73,6 +74,8 @@ import Foundation
   @objcDirect func triple() -> Triple { Triple(a: 1, b: 2, c: 3) }
   @objcDirect func name() -> String! { "calc" }
   @objcDirect class func make() -> Int { 42 }
+  @objc(runBlock:) @objcDirect
+  func run(_ block: @escaping @Sendable () -> Void) { block() }
 }
 
 @objc(Extra) @implementation extension Calc {
@@ -109,6 +112,17 @@ func use() {
 protocol Counting { var count: Int { get set } }
 extension Calc: Counting {}
 
+// So do 'super' calls and key paths.
+// CHECK-LABEL: define {{.*}}@"$s1M7SubCalcC8viaSuperSiyF"(
+// CHECK: call {{.*}}@"$sSo4CalcC1ME5extraSiyF"(
+class SubCalc: Calc {
+  func viaSuper() -> Int { super.extra() }
+}
+
+// CHECK-LABEL: define {{.*}}@"$sSo4CalcC5countSivpABTK"(
+// CHECK: call {{.*}}@"$sSo4CalcC1ME5countSivg"(
+func viaKeyPath(_ c: Calc) -> Int { c[keyPath: \Calc.count] }
+
 //--- header.swift
 
 import Foundation
@@ -122,3 +136,67 @@ func mismatch(_ c: Calc) -> String { c.name() }
 // HEADER-LABEL: sil [serialized] [ossa] @$s1M7inlinedSiyF :
 // HEADER: function_ref @$sSo4CalcC4makeSiyFZTo :
 @inlinable public func inlined() -> Int { Calc.make() }
+
+// So does a call whose block parameter differs from the header's in
+// '@Sendable'.
+// HEADER-LABEL: sil hidden [ossa] @$s1M8viaBlockyySo4CalcCF :
+// HEADER: function_ref @$sSo4CalcC3runyyyycFTo :
+func viaBlock(_ c: Calc) { c.run {} }
+
+// MARK: - Visibility, renamed getters, helpers and 'await'
+
+// REQUIRES: concurrency
+// RUN: %target-swift-frontend -emit-ir -module-name M \
+// RUN:   -import-objc-header %t/Doc.h \
+// RUN:   -enable-experimental-feature ObjCDirect \
+// RUN:   -enable-experimental-feature ObjCImplementation \
+// RUN:   -target %target-swift-5.1-abi-triple \
+// RUN:   -emit-objc-header-path %t/M-Swift.h %t/doc.swift -o %t/doc.ll
+// RUN: %FileCheck %s --check-prefix=DOC < %t/doc.ll
+// RUN: %FileCheck %s --check-prefix=DOC-HEADER < %t/M-Swift.h
+
+//--- Doc.h
+
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+@interface Doc : NSObject
+- (long)pageCount __attribute__((objc_direct, visibility("default")));
+@property (direct, getter=isDirty) BOOL dirty;
+- (void)loadWithCompletionHandler:(void (^)(NSInteger))handler
+    __attribute__((objc_direct));
+@end
+
+NS_ASSUME_NONNULL_END
+
+//--- doc.swift
+
+import Foundation
+
+@objc @implementation extension Doc {
+  // Visibility comes from the Swift member's access, not the header.
+  // DOC-DAG: define hidden {{.*}}@"-[Doc pageCount]D"(
+  @objcDirect func pageCount() -> Int { 1 }
+
+  // A renamed getter's symbol is spelled with its selector.
+  // DOC-DAG: define {{.*}}@"-[Doc isDirty]D"(
+  @objc(dirty) @objcDirect
+  var isDirty: Bool { @objc(isDirty) get { false } set {} }
+
+  @objcDirect func load(completionHandler: @escaping @Sendable (Int) -> Void) {
+    completionHandler(1)
+  }
+
+  // A 'final' member is a helper: the generated header prints it in a
+  // category, and a 'public' one is exported.
+  // DOC-HEADER: @interface Doc (SWIFT_EXTENSION(M))
+  // DOC-HEADER-NEXT: - (void)helper SWIFT_OBJC_DIRECT;
+  // DOC-HEADER-NEXT: @end
+  // DOC-DAG: define void @"-[Doc helper]D"(
+  @objcDirect public final func helper() {}
+}
+
+// An 'await' call still goes through the header, with a direct call.
+// DOC-DAG: call {{.*}}@"{{(\\01)?}}-[Doc loadWithCompletionHandler:]{{(D_thunk)?}}"(
+func viaAwait(_ d: Doc) async -> Int { await d.load() }

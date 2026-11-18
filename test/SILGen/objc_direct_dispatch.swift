@@ -3,6 +3,7 @@
 
 // RUN: %target-swift-emit-silgen -enable-experimental-feature ObjCDirect %s | %FileCheck %s
 // RUN: %target-swift-emit-silgen -enable-experimental-feature ObjCDirect %s | %FileCheck %s --check-prefix=WITNESS
+// RUN: %target-swift-emit-silgen -enable-experimental-feature ObjCDirect %s | %FileCheck %s --check-prefix=VTABLE
 
 import Foundation
 
@@ -83,6 +84,13 @@ extension NonFinalClass: HasDirectRequirements {}
 // WITNESS-LABEL: // protocol witness for HasDirectRequirements.subscript.getter
 // WITNESS-NOT: class_method
 // WITNESS: } // end sil function
+
+// NonFinalClass's vtable has the control's entry but none for a direct member.
+// VTABLE-LABEL: sil_vtable NonFinalClass {
+// VTABLE-NOT: #NonFinalClass.{{direct|subscript}}
+// VTABLE: #NonFinalClass.normalMethod
+// VTABLE-NOT: #NonFinalClass.{{direct|subscript}}
+// VTABLE: }
 
 // MARK: Key paths
 

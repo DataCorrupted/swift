@@ -17,10 +17,11 @@
 // CHECK: #if compiler(>=5.3) && $ObjCDirect
 // CHECK-NEXT: @objcDirect{{.*}}func lookup()
 // CHECK-NEXT: #endif
+// A member not written 'final' prints the 'final' that '@objcDirect' implies.
 // CHECK: #if compiler(>=5.3) && $ObjCDirect
-// CHECK-NEXT: @objcDirect{{.*}}var count:
+// CHECK-NEXT: @objc @objcDirect final public var count: Swift::Int
 // CHECK: #if compiler(>=5.3) && $ObjCDirect
-// CHECK-NEXT: @objcDirect{{.*}}subscript(
+// CHECK-NEXT: @objc @objcDirect final public subscript(i: Swift::Int) -> Swift::Int {
 
 // CHECK: #if compiler(>=5.3) && $ObjCDirect
 // CHECK-NEXT: @objc @objcDirect convenience public init(twice: Swift::Int)
