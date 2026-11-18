@@ -79,6 +79,10 @@ class OpenDelegating: NSObject {
 - (instancetype)initWithTag:(NSInteger)tag NS_DESIGNATED_INITIALIZER;
 @end
 
+@interface OGauge : NSObject
+@property (direct) NSInteger level;
+@end
+
 //--- imported.swift
 
 import Foundation
@@ -122,3 +126,10 @@ extension OConvKid {
 // IMPORTED: function_ref @$sSo8OConvKidC9separator{{.*}}tcfcTo : $@convention(objc_method)
 // IMPORTED-NOT: = objc_method
 // IMPORTED: } // end sil function
+
+// An imported direct property keeps its key-value coding string, with or
+// without the feature, because key-value coding reaches its instance variable.
+// IMPORTED-LABEL: // gaugeLevel()
+// IMPORTED: keypath ${{.*}}, (objc "level"; root $OGauge;
+// IMPORTED: } // end sil function
+func gaugeLevel() -> AnyKeyPath { \OGauge.level }

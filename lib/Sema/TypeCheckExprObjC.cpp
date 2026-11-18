@@ -14,6 +14,7 @@
 // expressions.
 //
 //===----------------------------------------------------------------------===//
+#include "TypeCheckObjC.h"
 #include "TypeChecker.h"
 #include "TypoCorrection.h"
 #include "swift/AST/TypeCheckRequests.h"
@@ -347,7 +348,9 @@ ObjCKeyPathStringRequest::evaluate(Evaluator &evaluator, KeyPathExpr *expr,
         diags.diagnose(componentNameLoc, diag::expr_keypath_objc_direct,
                        var->getName())
             .limitBehaviorIf(!isError, DiagnosticBehavior::Warning);
-        diags.diagnose(var, diag::note_objc_direct_no_key_path);
+        bool reachesStorage =
+            canKeyValueCodingReachStorage(var, dc->getParentModule());
+        diags.diagnose(var, diag::note_objc_direct_no_key_path, reachesStorage);
         if (isError) {
           isInvalid = true;
           break;

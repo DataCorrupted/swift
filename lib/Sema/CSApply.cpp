@@ -352,9 +352,9 @@ static bool buildObjCKeyPathString(KeyPathExpr *E,
           return false;
         // A direct property has no KVC-visible accessor; with a key path
         // string, KVC-based APIs would fall back to the instance variable and
-        // quietly bypass the property.
-        if (property->isObjCDirectDispatched() &&
-            property->isObjCDirectFeatureEnabled())
+        // quietly bypass the property. An imported one keeps the string, as
+        // code written before the feature may rely on that fallback.
+        if (property->isObjCDirect() && property->isObjCDirectFeatureEnabled())
           return false;
         if (!buf.empty()) {
           buf.push_back('.');

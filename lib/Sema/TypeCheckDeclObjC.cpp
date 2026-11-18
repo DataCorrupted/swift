@@ -2981,6 +2981,20 @@ bool swift::isObjCDirectApplicable(const ValueDecl *VD) {
   return !ctor || !ctor->isDesignatedInit() || classDecl->isFinal();
 }
 
+bool swift::canKeyValueCodingReachStorage(const VarDecl *var,
+                                          const ModuleDecl *module) {
+  if (!var->hasClangNode())
+    return false;
+  // A client of the header can't tell who implements the property, so it
+  // trusts Objective-C.
+  // TODO: We could give the instance variable that an '@objc @implementation'
+  // emits its type encoding, as Objective-C does, but IRGen leaves it out so
+  // that key-value coding raises instead of bypassing the setter.
+  auto *context = var->getDeclContext()->getAsDecl();
+  auto *impl = context ? context->getObjCImplementationDecl() : nullptr;
+  return !impl || impl->getModuleContext() != module;
+}
+
 bool swift::diagnoseObjCMethodConflicts(SourceFile &sf) {
   // If there were no conflicts, we're done.
   if (sf.ObjCMethodConflicts.empty())

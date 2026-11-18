@@ -662,7 +662,8 @@ GROUPED_ERROR(expr_keypath_objc_direct,ObjCDirect,none,
       (Identifier))
 NOTE(note_objc_direct_no_key_path,none,
      "a direct property's accessors are not added to its class's Objective-C "
-     "method list, so key-value coding cannot reach the property", ())
+     "method list, so key-value coding %select{cannot reach the property|"
+     "cannot find them}0", (bool))
 ERROR(expr_keypath_type_of_property,none,
       "cannot refer to type member %0 within instance of type %1",
       (DeclNameRef, Type))

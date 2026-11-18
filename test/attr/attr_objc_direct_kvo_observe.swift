@@ -5,7 +5,8 @@
 // RUN: split-file %s %t
 // RUN: %target-swift-frontend -typecheck -verify \
 // RUN:   -enable-experimental-feature ObjCDirect \
-// RUN:   -import-objc-header %t/Gauge.h %t/main.swift
+// RUN:   -import-objc-header %t/Gauge.h -verify-additional-file %t/Gauge.h \
+// RUN:   %t/main.swift
 // RUN: %target-swift-frontend -emit-module -module-name Lib -o %t \
 // RUN:   -enable-experimental-feature ObjCDirect %t/Lib.swift
 // RUN: %target-swift-frontend -typecheck -verify -I %t \
@@ -20,7 +21,19 @@
 #import <Foundation/Foundation.h>
 
 @interface Gauge : NSObject
-@property (direct) NSInteger level;
+@property (direct) NSInteger level; // expected-note {{key-value coding cannot find them}}
+@end
+
+// main.swift implements this one in Swift.
+@interface Meter : NSObject
+@property (direct) NSInteger level; // expected-note {{key-value coding cannot reach the property}}
+@end
+
+// Every accessor is direct, though the property isn't declared 'direct'.
+@interface Dial : NSObject
+@property NSInteger level; // expected-note {{key-value coding cannot find them}}
+- (NSInteger)level __attribute__((objc_direct));
+- (void)setLevel:(NSInteger)level __attribute__((objc_direct));
 @end
 
 //--- main.swift
@@ -38,7 +51,7 @@ final class Model: NSObject {
   @objc var plain = 0
 }
 
-func observeModel(_ m: Model, _ g: Gauge) {
+func observeModel(_ m: Model, _ g: Gauge, _ d: Dial) {
   _ = m.observe(\.count, options: [.new]) { _, _ in }
   // expected-error@-1 {{passing reference to direct property 'count' to KVO method 'observe(_:options:changeHandler:)' always traps at runtime, because a key path through a direct property has no key-value coding string}}
 
@@ -46,8 +59,11 @@ func observeModel(_ m: Model, _ g: Gauge) {
   _ = m.observe(\.child.value, options: [.new]) { _, _ in }
   // expected-error@-1 {{passing reference to direct property 'child' to KVO method 'observe(_:options:changeHandler:)' always traps at runtime}}
 
+  // An imported one keeps the string, but its direct setter never notifies.
   _ = g.observe(\.level, options: [.new]) { _, _ in }
-  // expected-error@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' always traps at runtime}}
+  // expected-error@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
+  _ = d.observe(\.level, options: [.new]) { _, _ in }
+  // expected-error@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
 
   _ = m.observe(\.observable, options: [.new]) { _, _ in }
 }
@@ -101,6 +117,33 @@ func keyPathStringAPIs(_ m: Model) {
 
   _ = NSSortDescriptor(keyPath: \Model.observable, ascending: true)
   _ = m.publisher(for: \.observable)
+}
+
+// An imported direct property keeps its string, and key-value coding reaches
+// its instance variable, unless this module implements it.
+func importedKeyPathStringAPIs() {
+  _ = NSSortDescriptor(keyPath: \Gauge.level, ascending: true)
+  _ = NSExpression(forKeyPath: \Gauge.level)
+
+  _ = NSSortDescriptor(keyPath: \Meter.level, ascending: true)
+  // expected-error@-1 {{passing reference to direct property 'level' to key-value coding API 'init(keyPath:ascending:)' does not work at runtime, because key-value coding cannot find its accessors}}
+  _ = NSExpression(forKeyPath: \Meter.level)
+  // expected-error@-1 {{passing reference to direct property 'level' to key-value coding API 'init(forKeyPath:)' does not work at runtime}}
+}
+
+@objc @implementation extension Meter {
+  @objcDirect var level: Int = 0
+}
+
+// Unlike the APIs above, '#keyPath' rejects an imported direct property too,
+// since its string usually feeds KVO.
+func importedKeyPaths() {
+  _ = #keyPath(Gauge.level)
+  // expected-error@-1 {{argument of '#keyPath' refers to property 'level' that is direct}}
+  _ = #keyPath(Meter.level)
+  // expected-error@-1 {{argument of '#keyPath' refers to property 'level' that is direct}}
+  _ = #keyPath(Dial.level)
+  // expected-error@-1 {{argument of '#keyPath' refers to property 'level' that is direct}}
 }
 
 //--- Lib.swift

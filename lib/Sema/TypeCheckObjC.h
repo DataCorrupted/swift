@@ -27,6 +27,7 @@ namespace swift {
 
 class AbstractFunctionDecl;
 class ASTContext;
+class ConstructorDecl;
 class ObjCAttr;
 class SubscriptDecl;
 class ValueDecl;
@@ -225,6 +226,14 @@ void diagnoseObjCDirectDesignatedInitInHeader(const ConstructorDecl *init);
 /// The attribute checker diagnoses the rest, but it can run after the
 /// inference of '@objc' or 'final'.
 bool isObjCDirectApplicable(const ValueDecl *VD);
+
+/// Returns true if key-value coding reaches the instance variable of \p var, a
+/// direct property, although it finds no accessor, otherwise false. It does if
+/// Objective-C implements the property, but not if \p module implements it in
+/// an '@objc @implementation', which gives the instance variable no type
+/// encoding.
+bool canKeyValueCodingReachStorage(const VarDecl *var,
+                                   const ModuleDecl *module);
 
 /// Attach Fix-Its to the given diagnostic that updates the name of the
 /// given declaration to the desired target name.

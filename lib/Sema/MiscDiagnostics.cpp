@@ -19,6 +19,7 @@
 #include "TypeCheckConcurrency.h"
 #include "TypeCheckEmbedded.h"
 #include "TypeCheckInvertible.h"
+#include "TypeCheckObjC.h"
 #include "TypeChecker.h"
 #include "swift/AST/ASTBridging.h"
 #include "swift/AST/ASTPrinter.h"
@@ -6355,10 +6356,12 @@ static void maybeDiagnoseCallToKeyValueObserveMethod(const Expr *E,
     unsigned EnclosingCalls = 0;
 
     SourceFile *SF;
+    const ModuleDecl *M;
 
   public:
     KVOObserveCallWalker(const DeclContext *DC)
-        : C(DC->getASTContext()), SF(DC->getParentSourceFile()) {}
+        : C(DC->getASTContext()), SF(DC->getParentSourceFile()),
+          M(DC->getParentModule()) {}
 
     void maybeDiagnoseCallExpr(CallExpr *expr, bool isNested) {
       auto fn = expr->getCalledValue(/*skipFunctionConversions=*/true);
@@ -6440,22 +6443,31 @@ static void maybeDiagnoseCallToKeyValueObserveMethod(const Expr *E,
       for (auto [keyPathArg, lookedThrough] : keyPathArgs) {
         // A key path through a direct property has no key-value coding string,
         // so the call would trap every time. Without the feature, only warn.
+        // An imported one keeps the string, and key-value coding reaches its
+        // instance variable unless this module implements it, but its direct
+        // setter still sends no KVO notification.
         auto components = keyPathArg->getComponents();
         auto directComponent =
             llvm::find_if(components, [&](const KeyPathExpr::Component &c) {
               if (c.getKind() != KeyPathExpr::Component::Kind::Member)
                 return false;
               auto *var = dyn_cast<VarDecl>(c.getDeclRef().getDecl());
-              return var && var->isObjCDirectDispatched();
+              return var && (var->isObjCDirect() ||
+                             (var->isObjCDirectDispatched() &&
+                              (stringUse == KeyPathStringUse::KVO ||
+                               !canKeyValueCodingReachStorage(var, M))));
             });
         if (directComponent != components.end()) {
           auto *direct = directComponent->getDeclRef().getDecl();
           bool isError = direct->isObjCDirectFeatureEnabled();
+          // Only a Swift direct property loses the string, and only with the
+          // feature.
+          bool hasNoString = isError && direct->isObjCDirect();
           C.Diags
               .diagnose(expr->getLoc(),
                         diag::observe_keypath_property_objc_direct,
                         direct->getName(), fn->getName(),
-                        stringUse == KeyPathStringUse::KVC, isError)
+                        stringUse == KeyPathStringUse::KVC, hasNoString)
               .highlight(directComponent->getLoc())
               .limitBehaviorIf(!isError, DiagnosticBehavior::Warning);
           // Skip the non-'@objc dynamic' warning, which would say the same,
