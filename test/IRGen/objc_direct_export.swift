@@ -33,8 +33,8 @@ import Foundation
 
 @objc
 class Foo: NSObject {
-  // The direct entry point uses the C/ObjC convention, not swiftcc, and takes
-  // self only -- a direct method has no selector, so there is no _cmd.
+  // The direct entry point uses the C convention, not swiftcc. It takes self
+  // only, because a direct method has no selector and no _cmd.
   // CHECK-DAG: define hidden void @"-[Foo bar]D"(ptr %0)
   @objcDirect final func bar() {}
 
@@ -101,7 +101,7 @@ class Foo: NSObject {
 // At -O, non-public direct symbols stay out of llvm.used so they can be stripped.
 // OPT-ABSENT-NOT: ptr @"-[Visibility internalDirect]D"
 // OPT-ABSENT-NOT: ptr @"-[Visibility packageDirect]D"
-// Not checked at -Onone, where they show up in llvm.used for an unknown reason.
+// At -Onone, IRGen keeps every function in llvm.used.
 // They're still emitted, since ObjC callers in the module may use them.
 // OPT: @llvm.used = {{.*}}"-[Visibility publicDirect]D"
 // OPT-DAG: define void @"-[Visibility publicDirect]D"(

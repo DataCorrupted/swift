@@ -1,11 +1,8 @@
 // REQUIRES: objc_interop
 // REQUIRES: swift_feature_ObjCDirect
 
-// Importing a property records its setter's selector too, which can grow the
-// class's selector table while a lookup still holds an entry of it.
-// MallocScribble makes a read of the freed entry crash. Each method clashes
-// with a property getter's selector, and 'not' passes on that error but fails
-// on a crash.
+// A property's setter selector can grow the selector table during a lookup.
+// MallocScribble makes a read of a freed entry crash.
 
 // RUN: %empty-directory(%t)
 // RUN: split-file %s %t

@@ -2,7 +2,7 @@
 // REQUIRES: concurrency
 // REQUIRES: swift_feature_ObjCDirect
 
-// '@objcDirect' implies '@objc' however early IsObjCRequest is evaluated.
+// '@objcDirect' implies '@objc' in every declaration order.
 
 // RUN: %target-swift-frontend -emit-ir -enable-experimental-feature ObjCDirect %s | %FileCheck %s
 // RUN: %target-swift-frontend -emit-ir -swift-version 6 -parse-as-library \
@@ -23,8 +23,7 @@ public class Base: NSObject {
 public class C: NSObject {}
 
 extension C {
-  // The access modifier makes visitAccessControlAttr ask isObjC() before the
-  // @objcDirect attribute is visited.
+  // An access modifier on the member does not change this.
   // CHECK-DAG: define {{.*}}@"-[C directOnly]D"(ptr %0)
   @objcDirect public func directOnly() -> Int { 1 }
 }

@@ -105,9 +105,8 @@ extension DirectImplReader: DirectImplReadable {}
   // expected-error@-1 {{selector 'dirty' used in header by property with a different name; did you mean 'isDirty'?}} {{19-24=isDirty}} {{3-3=@objc(dirty) }} {{33-33=@objc(isDirty) }}
 }
 
-// A Swift implementation exports a direct symbol only if it's 'public'. As in
-// Clang, the class's 'visibility("default")' doesn't count, only the method's
-// or the property's.
+// An implementation exports a direct symbol only if it's 'public'. Only the
+// member's 'visibility("default")' counts, not the class's, as in Clang.
 @objc @implementation extension DirectImplExported {
   @objcDirect func exported() -> Int32 { 0 }
   // expected-warning@-1 {{the header exports instance method 'exported()' with 'visibility("default")', but unless it's 'public', its direct symbol is exported only under '-enable-testing'}} {{15-15=public }}

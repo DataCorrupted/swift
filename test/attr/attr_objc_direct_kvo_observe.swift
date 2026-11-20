@@ -142,9 +142,8 @@ func importedKeyPathStringAPIs() {
   @objcDirect var level: Int = 0
 }
 
-// Unlike the APIs above, '#keyPath' rejects an imported direct property too,
-// since its string usually feeds KVO. It's an error for the one this module
-// implements, which no code written before the feature can implement.
+// '#keyPath' rejects an imported direct property too, because its string
+// usually goes to KVO. For one that this module implements, it's an error.
 func importedKeyPaths() {
   _ = #keyPath(Gauge.level)
   // expected-warning@-1 {{argument of '#keyPath' refers to property 'level' that is direct}}

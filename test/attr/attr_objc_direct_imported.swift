@@ -10,9 +10,8 @@
 // RUN:   -import-objc-header %S/../Inputs/objc_direct.h %t/main.swift \
 // RUN:   -verify-additional-file %t/PartlyDirect.h
 
-// Uses of members declared 'objc_direct' in a header are warnings in the
-// ObjCDirect group, which the feature turns on. '-Werror ObjCDirect' makes them
-// errors with or without the feature, and so does the next language mode.
+// Uses of a header's direct members are warnings that the feature turns on.
+// '-Werror ObjCDirect' and the next language mode make them errors.
 // RUN: %target-swift-frontend -typecheck -verify -I %t \
 // RUN:   -import-objc-header %S/../Inputs/objc_direct.h %t/warnings.swift \
 // RUN:   -enable-experimental-feature ObjCDirect -verify-ignore-unrelated

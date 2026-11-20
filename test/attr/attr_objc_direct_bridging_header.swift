@@ -42,9 +42,8 @@
 
 import Foundation
 
-// A Swift method may implement one the bridging header declares, but a direct
-// one doesn't: '[widget ping]' finds no method-list entry, and the generated
-// header would redeclare 'pong'.
+// A direct method can't implement one that the bridging header declares:
+// '[widget ping]' finds no method-list entry, and 'pong' is declared twice.
 extension BWidget {
   @objcDirect @objc(ping) func ping() {}
   // expected-error@-1 {{method 'ping()' with Objective-C selector 'ping' conflicts with previous declaration with the same Objective-C selector}}
@@ -70,9 +69,8 @@ extension BHost {
 
 import Foundation
 
-// A plain method doesn't implement a direct one either: it doesn't define the
-// direct symbol, so ObjC callers and message sends would reach different bodies.
-// That holds under another Swift name too, and without the feature.
+// A plain method can't implement a direct one: callers and message sends would
+// reach different bodies. This holds for a different name and with no feature.
 extension BWidget {
   @objc func pang() {}
   // expected-error@-1 {{method 'pang()' with Objective-C selector 'pang' conflicts with previous declaration with the same Objective-C selector}}

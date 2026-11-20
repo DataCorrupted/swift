@@ -28,9 +28,8 @@
 
 import Foundation
 
-// A direct member takes no vtable entry, so library evolution gives it no
-// dispatch thunk (Tj) or method descriptor (Tq). Every member R declares is
-// direct, so R has no method lookup function (Mu) either.
+// A direct member has no vtable entry, so it has no dispatch thunk (Tj) or
+// method descriptor (Tq). R has only direct members, so it has no Mu either.
 // TBD-NOT: $s3Lib1RC1mSiyFTj
 // TBD-NOT: $s3Lib1RC1mSiyFTq
 // TBD-NOT: $s3Lib1RCMu

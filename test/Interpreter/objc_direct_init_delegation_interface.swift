@@ -1,9 +1,8 @@
 // REQUIRES: executable_test
 // REQUIRES: objc_interop
 
-// A library built with Clang's precondition-thunk ABI alone ships an interface
-// that records no flag. A client's own flag decides which symbol a 'self.init'
-// that it inlines calls.
+// The interface of a library built with the flag alone records no flag. The
+// client's flag selects the symbol of an inlined 'self.init' call.
 
 // RUN: %empty-directory(%t)
 // RUN: split-file %s %t
@@ -30,9 +29,8 @@
 // RUN:   -Xcc -fobjc-direct-precondition-thunk \
 // RUN:   | %FileCheck %s --check-prefix=IR
 
-// A client without the flag calls the hidden symbols of Clang's old ABI, e.g.
-// '\01-[Gizmo initWithSize:]', but the library defines only the 'D' symbols,
-// so the client fails to link.
+// A client without the flag calls '\01-[Gizmo initWithSize:]', but the library
+// defines only the 'D' symbols, so the client fails to link.
 // RUN: %target-swift-frontend -emit-ir -O %t/client.swift \
 // RUN:   -module-cache-path %t/mc-noflag -I %t/interface -I %t/objc \
 // RUN:   | %FileCheck %s --check-prefix=NOFLAG \

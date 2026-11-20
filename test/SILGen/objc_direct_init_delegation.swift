@@ -107,10 +107,8 @@ extension OConv {
 // IMPORTED: objc_method {{.*}} #OConv.init!allocator.foreign
 // IMPORTED: } // end sil function
 
-// A designated one is a static call unless 'self' is an instance of a
-// subclass that overrides it, such as a Swift subclass, which gets the
-// message. An override is an implementation that 'OCodec' doesn't also
-// get, so one from an NSObject category doesn't count.
+// A designated one is a static call, unless 'self' is an instance of a
+// subclass that overrides it. An NSObject category's method isn't an override.
 // IR-LABEL: define {{.*}} @"$sSo6OCodecC{{.*}}3tab{{.*}}tcfC"(
 // IR: call ptr @"-[OCodec initWithSeparator:]D_thunk_dispatch"(
 // IR: ret

@@ -8,9 +8,8 @@
 // RUN:   -verify-additional-file %t/Widget.h -verify-additional-prefix impl- \
 // RUN:   %t/main.swift -enable-experimental-feature ObjCDirect
 
-// Objective-C code can run Base's direct designated initializer on an instance
-// of a subclass, which skips the subclass's initializers. With the feature,
-// that's a warning.
+// ObjC code can run Base's direct designated initializer on a subclass, which
+// skips the subclass's initializers. With the feature, that's a warning.
 // RUN: %target-swift-frontend -typecheck -verify -import-objc-header %t/Widget.h \
 // RUN:   -verify-additional-file %t/Widget.h %t/subclass.swift \
 // RUN:   -enable-experimental-feature ObjCDirect \

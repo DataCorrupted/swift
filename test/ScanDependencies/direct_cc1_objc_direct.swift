@@ -4,9 +4,8 @@
 // RUN: %empty-directory(%t)
 // RUN: split-file %s %t
 
-// A direct cc1 build, e.g. with caching, builds the codegen invocation for
-// '-clang-target' from driver arguments. This invocation must also select the
-// precondition-thunk ABI, e.g. for a call in a header's inline function.
+// A direct cc1 build, for example with caching, makes the codegen invocation
+// for '-clang-target'. It must select the precondition-thunk ABI too.
 // RUN: %target-swift-frontend -scan-dependencies -o %t/deps.json -I %t \
 // RUN:   -module-name Test -clang-target %target-triple \
 // RUN:   -disable-implicit-string-processing-module-import \
