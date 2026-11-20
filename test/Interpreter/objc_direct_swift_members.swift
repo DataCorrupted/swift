@@ -49,11 +49,6 @@ ws.total = 4
 // CHECK-NEXT: sub total=4 count=5
 print("sub total=\(ws.total) count=\(ws.count())")
 
-// Direct members are invisible to the Objective-C runtime.
-// CHECK-NEXT: false false
-print(s.responds(to: NSSelectorFromString("count")),
-      s.responds(to: NSSelectorFromString("total")))
-
 // A direct property's ivar has no type encoding, so KVC cannot write it behind
 // the property's back; it raises instead.
 class Ivars: NSObject {

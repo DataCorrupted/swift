@@ -22,6 +22,13 @@
 // RUN: %target-codesign %t/a-O.out
 // RUN: %target-run %t/a-O.out | %FileCheck %t/main.m
 
+// A caller without the flag references Clang's old symbol, which Swift doesn't
+// define, so the link fails.
+// RUN: %target-clang -fobjc-arc -I %t -c %t/main.m -o %t/main-noflag.o
+// RUN: not %target-build-swift %t/Mod.o %t/main-noflag.o -o %t/a-noflag.out \
+// RUN:   2>&1 | %FileCheck %s --check-prefix=NOFLAG
+// NOFLAG: "-[Widget doubled]"
+
 // REQUIRES: executable_test
 // REQUIRES: objc_interop
 // REQUIRES: swift_feature_ObjCDirect

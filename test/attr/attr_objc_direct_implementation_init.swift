@@ -124,6 +124,9 @@ import Foundation
 
 import Foundation
 
+// A direct convenience initializer skips nothing.
+class WidgetChild: Widget {}
+
 class Sub: Base {
   // expected-feature-warning@-1 {{Objective-C code can initialize 'Sub' with direct designated initializer 'init(seed:)' of 'Base', which skips the initializers of 'Sub'}}
   var helper = NSObject()

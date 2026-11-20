@@ -9,6 +9,10 @@ import Foundation
 // MARK: - Methods and initializers
 
 class ObjCDirectClass: NSObject {
+  // A direct member can't be generic.
+  @objcDirect func generic<T>(_ x: T) {}
+  // expected-error@-1 {{because it has generic parameters}}
+
   @objcDirect
   public final func direct() { return }
 
