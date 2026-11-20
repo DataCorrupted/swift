@@ -84,9 +84,10 @@ import Foundation
   // expected-error@-1 {{initializer 'init(nick:)' cannot be implemented in Swift because the header makes it direct}}
   // expected-note@-2 {{declare 'init(nick:)' in a category implemented in Objective-C, or remove 'objc_direct' from it in the header}}
 
-  // The header's 'initWithAlias:' isn't direct.
+  // The header's 'initWithAlias:' isn't direct. The header exposes it, so the
+  // fix-it only removes the attribute.
   @objcDirect convenience init(alias: String) { self.init(size: alias.count) }
-  // expected-error@-1 {{'@objcDirect' cannot be applied to an initializer}}
+  // expected-error@-1 {{'@objcDirect' cannot be applied to an initializer}} {{3-15=}}
 
   // A class factory that Swift imports as an initializer.
   @objc(widgetWithColor:) convenience init(color: Int) { self.init(size: color) }

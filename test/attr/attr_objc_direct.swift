@@ -69,15 +69,18 @@ class ImpliedObjC: NSObject {
 struct NotObjCRepresentable {}
 
 class InitClass: NSObject {
+  // The fix-it keeps the initializer exposed to Objective-C.
   @objcDirect init(value: Int) { super.init() }
-  // expected-error@-1 {{'@objcDirect' cannot be applied to an initializer}} {{3-15=}}
+  // expected-error@-1 {{'@objcDirect' cannot be applied to an initializer}} {{3-14=@objc}}
+  @objc @objcDirect init(written: Int) { super.init() }
+  // expected-error@-1 {{'@objcDirect' cannot be applied to an initializer}} {{9-21=}}
   @objcDirect convenience init(twice: Int) { self.init(value: twice * 2) }
   // expected-error@-1 {{'@objcDirect' cannot be applied to an initializer}}
 }
 
 class DeinitClass: NSObject {
   @objcDirect deinit {}
-  // expected-error@-1 {{'@objcDirect' cannot be applied to 'deinit'}}
+  // expected-error@-1 {{'@objcDirect' cannot be applied to 'deinit'}} {{3-15=}}
 }
 
 extension ObjCDirectClass {

@@ -1993,9 +1993,26 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
   // Disallow on 'deinit', and on an initializer: Objective-C code can run a
   // direct initializer on an instance of a subclass, which skips the
   // subclass's initializers.
-  if (isa<ConstructorDecl>(VD) || isa<DestructorDecl>(VD)) {
+  if (isa<DestructorDecl>(VD)) {
     diagnoseAndRemoveAttr(attr, diag::objc_direct_on_init_or_deinit,
-                          isa<DestructorDecl>(VD));
+                          /*isDeinit=*/true);
+    return;
+  }
+  if (isa<ConstructorDecl>(VD)) {
+    // '@objcDirect' includes '@objc', which Swift doesn't infer for a new
+    // initializer, so the fix-it keeps the initializer in the generated
+    // header: '@objc init(value:)'. In '@objc @implementation', the header
+    // declares it already.
+    attr->setInvalid();
+    auto *objcAttr = VD->getAttrs().getAttribute<ObjCAttr>();
+    auto diag = diagnose(attr->getLocation(),
+                         diag::objc_direct_on_init_or_deinit,
+                         /*isDeinit=*/false);
+    if ((!objcAttr || objcAttr->isImplicit()) &&
+        !VD->isObjCMemberImplementation())
+      diag.fixItReplace(attr->getRangeWithAt(), "@objc");
+    else
+      diag.fixItRemove(attr->getRangeWithAt());
     return;
   }
 
