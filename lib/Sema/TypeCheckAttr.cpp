@@ -1967,9 +1967,10 @@ bool swift::isObjCDirectByMembersBlock(const ValueDecl *decl) {
   if (!method)
     return false;
   auto *direct = method->getAttr<clang::ObjCDirectAttr>();
-  auto *category = dyn_cast<clang::ObjCCategoryDecl>(method->getDeclContext());
-  return direct && direct->isImplicit() &&
-         (!category || category->IsClassExtension());
+  auto *container =
+      dyn_cast<clang::ObjCContainerDecl>(method->getDeclContext());
+  return direct && direct->isImplicit() && container &&
+         container->hasAttr<clang::ObjCDirectMembersAttr>();
 }
 
 void swift::diagnoseObjCDirectDesignatedInitInHeader(

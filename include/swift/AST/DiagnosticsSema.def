@@ -2153,7 +2153,7 @@ NOTE(objc_implementation_partly_direct_category,none,
      "declare %0 in a named category implemented in Objective-C"
      "%select{|, or remove 'objc_direct' from it in the header|, remove "
      "'objc_direct' from it in the header, or use 'NS_SWIFT_NAME' to import it "
-     "as a class method|, or outside the 'objc_direct_members' block| or "
+     "as a class method|, or outside the 'objc_direct_members' block|, or "
      "outside the 'objc_direct_members' block, or use 'NS_SWIFT_NAME' to import "
      "it as a class method}1",
      (const ValueDecl *, unsigned))

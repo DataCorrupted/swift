@@ -50,6 +50,14 @@ __attribute__((objc_direct_members))
 @interface Knob : NSObject
 - (instancetype)initWithTurns:(NSInteger)turns;
 // expected-impl-note@-1 {{declare 'init(turns:)' in a named category implemented in Objective-C, or outside the 'objc_direct_members' block}}
++ (instancetype)knobWithStep:(NSInteger)step;
+// expected-impl-note@-1 {{declare 'init(step:)' in a named category implemented in Objective-C, or outside the 'objc_direct_members' block, or use 'NS_SWIFT_NAME' to import it as a class method}}
+@end
+
+__attribute__((objc_direct_members))
+@interface Widget (Dial)
+- (instancetype)initWithClicks:(NSInteger)clicks;
+// expected-impl-note@-1 {{declare 'init(clicks:)' in a named category implemented in Objective-C, or outside the 'objc_direct_members' block}}
 @end
 
 // With no designated initializers marked, every initializer is one.
@@ -118,6 +126,14 @@ import Foundation
 @objc @implementation extension Knob {
   convenience init(turns: Int) { self.init() }
   // expected-error@-1 {{initializer 'init(turns:)' cannot be implemented in Swift because the header makes it direct}}
+
+  @objc(knobWithStep:) convenience init(step: Int) { self.init() }
+  // expected-error@-1 {{initializer 'init(step:)' cannot be implemented in Swift because the header makes it direct}}
+}
+
+@objc(Dial) @implementation extension Widget {
+  convenience init(clicks: Int) { self.init(size: clicks) }
+  // expected-error@-1 {{initializer 'init(clicks:)' cannot be implemented in Swift because the header makes it direct}}
 }
 
 //--- subclass.swift
