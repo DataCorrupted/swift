@@ -173,7 +173,7 @@ public:
 
     auto descriptor = emitObjCMethodDescriptorParts(IGM, method,
                                                     /*concrete*/true);
-
+    
     // When generating JIT'd code, we need to call sel_registerName() to force
     // the runtime to unique the selector.
     llvm::Value *sel = Builder.CreateCall(
@@ -255,7 +255,7 @@ public:
   void visitSubscriptDecl(SubscriptDecl *subscript) {
     assert(!subscript->isStatic() && "objc doesn't support class subscripts");
     if (!requiresObjCSubscriptDescriptor(IGM, subscript)) return;
-
+    
     // An @objcDirect subscript's accessors have no selectors to register.
     if (subscript->isObjCDirect())
       return;
@@ -3764,7 +3764,6 @@ llvm::Function *IRGenModule::getAddrOfSILFunction(
   }
 
   LinkInfo link = LinkInfo::get(*this, entity, forDefinition);
-
   bool isDefinition = f->isDefinition();
   bool hasOrderNumber =
       isDefinition && !shouldCallPreviousImplementation;
