@@ -169,7 +169,7 @@ extension OTiny {
 // An arm64 caller must extend a 'signed char' or a 'BOOL' argument. Without
 // the flag, Clang declares '\01-[C sel]' with no attributes.
 // IR-LABEL: define internal ptr @"-[OTiny initWithTiny:flag:]D_thunk_dispatch"(
-// IR-SAME: ptr {{%[0-9]+}}, i8 signext {{%[0-9]+}}, i1 zeroext {{%[0-9]+}})
+// IR-SAME: ptr {{(noundef )?}}{{%[0-9]+}}, i8 {{(noundef )?}}signext {{%[0-9]+}}, i1 {{(noundef )?}}zeroext {{%[0-9]+}})
 
 // The dispatch function and its two calls extend the arguments.
 // NARROW-LABEL: define internal ptr @"\01-[OTiny initWithTiny:flag:]_dispatch"(
