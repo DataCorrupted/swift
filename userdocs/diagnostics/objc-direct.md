@@ -34,10 +34,12 @@ extension Bar: Describing {}               // calls through the protocol fail
 
 These diagnostics cover `#selector`, `#keyPath`, a key path literal passed to a
 key-value observing or coding API such as `observe(_:options:changeHandler:)`,
-`publisher(for:options:)` or `NSSortDescriptor(keyPath:ascending:)`, and
-witnessing an `@objc` protocol requirement. A key-value coding API gets no
-diagnostic for a header's property that Objective-C implements, because
-key-value coding can use its instance variable.
+`publisher(for:options:)` or `NSSortDescriptor(keyPath:ascending:)`,
+witnessing an `@objc` protocol requirement, and `@_dynamicReplacement(for:)`.
+A key-value coding API gets no diagnostic for a header's property that
+Objective-C implements, because key-value coding can use its instance
+variable. A method that sends a change notification itself, such as
+`willChangeValue(for:)`, gets no diagnostic for it either.
 
 To resolve these diagnostics, do one of the following:
 - Call the member directly rather than through a selector, a key path string or
@@ -95,8 +97,9 @@ does. The static call uses the initializer's symbol in the module's ABI: its
 symbol, which links only in the image that defines the initializer.
 
 An `@objc @implementation` can't implement a header's direct initializer.
-Declare the initializer in a category that Objective-C implements, which keeps
-its `]D` symbol, or remove `objc_direct` from it. A direct class factory
+Declare the initializer in a named category that Objective-C implements, which
+keeps its `]D` symbol. Or make it not direct: remove `objc_direct` from it, or
+declare it outside its `objc_direct_members` block. A direct class factory
 method that Swift imports as an initializer can also become a class method in
 Swift, with `NS_SWIFT_NAME`.
 
