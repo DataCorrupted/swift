@@ -11,6 +11,17 @@
 // RUN:   -target %target-stable-abi-triple \
 // RUN:   -Xcc -Wno-nullability-completeness %t/feature.swift
 
+// '-verify' does not check groups. This run makes sure that the warning for
+// 'exported()' is in the ObjCDirect group.
+// RUN: not %target-swift-frontend -typecheck \
+// RUN:   -import-objc-header %S/Inputs/objc_implementation_direct.h \
+// RUN:   -enable-experimental-feature ObjCImplementation \
+// RUN:   -enable-experimental-feature ObjCDirect \
+// RUN:   -target %target-stable-abi-triple \
+// RUN:   -Xcc -Wno-nullability-completeness -Werror ObjCDirect %t/feature.swift \
+// RUN:   2>&1 | %FileCheck %s --check-prefix=GROUP
+// GROUP: error: the header exports instance method 'exported()'
+
 // Directness has to match even without the feature, which '@objcDirect' needs.
 // RUN: %target-swift-frontend -typecheck -verify -verify-ignore-unrelated \
 // RUN:   -import-objc-header %S/Inputs/objc_implementation_direct.h \
