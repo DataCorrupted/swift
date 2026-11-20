@@ -5004,11 +5004,8 @@ private:
 
     case MatchOutcome::WrongDirectness: {
       if (auto *reqCtor = dyn_cast<ConstructorDecl>(req)) {
-        // "... the header makes it direct". The note also names the removal
-        // of 'objc_direct', and for a class factory, 'NS_SWIFT_NAME'.
         diagnose(cand, diag::objc_implementation_partly_direct, cand, 2);
-        diagnose(cand, diag::objc_implementation_partly_direct_category, req,
-                 reqCtor->isFactoryInit() ? 2 : 1);
+        noteDirectInitWayOut(reqCtor);
         // The attribute checker runs after this checker, and would report
         // '@objcDirect convenience init(tag:)' again.
         if (auto *attr = cand->getAttrs().getAttribute<ObjCDirectAttr>())
@@ -5245,6 +5242,18 @@ private:
   }
 
 public:
+  /// Notes the ways out for a header's direct initializer \p req, which Swift
+  /// can't implement, at its declaration: a named category, a header without
+  /// 'objc_direct' or outside 'objc_direct_members', and for a class factory,
+  /// 'NS_SWIFT_NAME'.
+  void noteDirectInitWayOut(const ConstructorDecl *req) {
+    unsigned wayOut = isObjCDirectByMembersBlock(req) ? 3 : 1;
+    if (req->isFactoryInit())
+      wayOut += 1;
+    diagnose(req, diag::objc_implementation_partly_direct_category, req,
+             wayOut);
+  }
+
   void diagnoseUnmatchedRequirements() {
     auto ext = dyn_cast<ExtensionDecl>(decl);
     if (!ext)
@@ -5254,6 +5263,7 @@ public:
     llvm::raw_svector_ostream stubStream(stubs);
 
     unsigned numEmitted = 0;
+    unsigned numStubs = 0;
 
     for (auto req : unmatchedRequirements) {
       // Ignore `@optional` protocol requirements.
@@ -5321,14 +5331,40 @@ public:
               member->getAttrs().getAttribute<FinalAttr>()->getRange());
       }
 
+      // Swift can't implement a header's direct initializer, so it gets no
+      // stub.
+      auto *reqCtor = dyn_cast<ConstructorDecl>(req);
+      if (reqCtor && req->isObjCDirectDispatched()) {
+        noteDirectInitWayOut(reqCtor);
+        continue;
+      }
+
       // Append stub for this requirement into eventual fix-it.
-      swift::printRequirementStub(req, ext, ext->getSelfInterfaceType(),
-                                  ext->getStartLoc(), stubStream,
-                                  /*objCAttr=*/true);
+      std::string stub;
+      llvm::raw_string_ostream stubOS(stub);
+      if (!swift::printRequirementStub(req, ext, ext->getSelfInterfaceType(),
+                                       ext->getStartLoc(), stubOS,
+                                       /*objCAttr=*/true))
+        continue;
+      // A direct member's stub is '@objcDirect' and can't be 'open', e.g.
+      // '@objcDirect @objc(reset) public func reset()'.
+      if (getObjCDirectnessInHeader(req).value_or(false)) {
+        auto objcPos = stub.find("@objc(");
+        auto lineEnd = stub.find('\n', objcPos);
+        if (objcPos != std::string::npos && lineEnd != std::string::npos) {
+          auto declPos = stub.find_first_not_of(' ', lineEnd + 1);
+          if (declPos != std::string::npos &&
+              StringRef(stub).substr(declPos).starts_with("open "))
+            stub.replace(declPos, 4, "public");
+          stub.insert(objcPos, "@objcDirect ");
+        }
+      }
+      stubStream << stub;
+      numStubs += 1;
     }
 
     if (!stubs.empty()) {
-      diagnose(ext, diag::objc_implementation_missing_impls_fixit, numEmitted)
+      diagnose(ext, diag::objc_implementation_missing_impls_fixit, numStubs)
         .fixItInsertAfter(ext->getBraces().Start, stubs);
     }
   }
@@ -5349,7 +5385,8 @@ public:
       diagnose(cand, diag::member_of_objc_implementation_not_objc_or_final,
                cand, cand->getDeclContext()->getSelfClassDecl());
 
-      if (canBeRepresentedInObjC(cand)) {
+      // A direct member must be visible to the whole module.
+      if (canBeRepresentedInObjC(cand) && !cand->isObjCDirect()) {
         auto diagnostic = diagnose(
             cand, diag::fixit_add_private_for_objc_implementation, cand);
         if (auto modifier = cand->getAttrs().getAttribute<AccessControlAttr>())

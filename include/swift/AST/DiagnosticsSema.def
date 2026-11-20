@@ -2150,10 +2150,12 @@ ERROR(objc_implementation_partly_direct,none,
       "%select{only its getter|only its setter|it}1 direct",
       (const ValueDecl *, unsigned))
 NOTE(objc_implementation_partly_direct_category,none,
-     "declare %0 in a category implemented in Objective-C"
+     "declare %0 in a named category implemented in Objective-C"
      "%select{|, or remove 'objc_direct' from it in the header|, remove "
      "'objc_direct' from it in the header, or use 'NS_SWIFT_NAME' to import it "
-     "as a class method}1",
+     "as a class method|, or outside the 'objc_direct_members' block| or "
+     "outside the 'objc_direct_members' block, or use 'NS_SWIFT_NAME' to import "
+     "it as a class method}1",
      (const ValueDecl *, unsigned))
 
 ERROR(objc_implementation_candidate_has_error_convention,none,

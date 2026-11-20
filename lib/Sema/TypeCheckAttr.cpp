@@ -1962,15 +1962,21 @@ void AttributeChecker::visitObjCMembersAttr(ObjCMembersAttr *attr) {
   diagnoseObjCAttrWithoutFoundation(attr, D, reason, behavior);
 }
 
+bool swift::isObjCDirectByMembersBlock(const ValueDecl *decl) {
+  auto *method = dyn_cast_or_null<clang::ObjCMethodDecl>(decl->getClangDecl());
+  if (!method)
+    return false;
+  auto *direct = method->getAttr<clang::ObjCDirectAttr>();
+  auto *category = dyn_cast<clang::ObjCCategoryDecl>(method->getDeclContext());
+  return direct && direct->isImplicit() &&
+         (!category || category->IsClassExtension());
+}
+
 void swift::diagnoseObjCDirectDesignatedInitInHeader(
     const ConstructorDecl *init) {
   auto *method = cast<clang::ObjCMethodDecl>(init->getClangDecl());
   auto *classDecl = init->getDeclContext()->getSelfClassDecl();
-  auto *direct = method->getAttr<clang::ObjCDirectAttr>();
-  auto *category = dyn_cast<clang::ObjCCategoryDecl>(method->getDeclContext());
-  // 'objc_direct_members'
-  if (direct && direct->isImplicit() &&
-      (!category || category->IsClassExtension()))
+  if (isObjCDirectByMembersBlock(init))
     init->diagnose(diag::objc_direct_init_header_direct_members, init,
                    classDecl);
   // Explicitly marked as 'NS_DESIGNATED_INITIALIZER'.

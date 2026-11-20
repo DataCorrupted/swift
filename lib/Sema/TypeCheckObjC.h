@@ -220,6 +220,10 @@ bool canBeRepresentedInObjC(const ValueDecl *decl);
 /// header makes it designated and how to change that.
 void diagnoseObjCDirectDesignatedInitInHeader(const ConstructorDecl *init);
 
+/// Returns true if an 'objc_direct_members' block, not its own 'objc_direct',
+/// makes \p decl direct, otherwise false. \p decl is imported from a header.
+bool isObjCDirectByMembersBlock(const ValueDecl *decl);
+
 /// Diagnoses \p classDecl, a Swift class or a class that an
 /// '@objc @implementation' implements, at \p where, if an Objective-C
 /// ancestor declares a direct designated initializer. Objective-C code can run

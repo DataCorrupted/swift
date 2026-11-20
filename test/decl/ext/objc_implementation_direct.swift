@@ -56,6 +56,11 @@ extension DirectImplReader: DirectImplReadable {}
 @objc @implementation extension DirectImplClash {
   @objcDirect @objc(other) final func extra() {}
   // expected-error@-1 {{method 'extra()' with Objective-C selector 'other' conflicts with method 'other()' with the same Objective-C selector}}
+
+  // A direct member must be visible to the whole module: no 'private' fix-it.
+  @objcDirect func helper() {}
+  // expected-error@-1 {{instance method 'helper()' does not match any instance method declared in the headers for 'DirectImplClash'; did you use the instance method's Swift name?}}
+  // expected-note@-2 {{add 'final' to define a Swift-only instance method that cannot be overridden}}
 }
 
 // '@objcDirect' implies 'final' elsewhere, but here 'final' makes a helper,
@@ -64,7 +69,7 @@ extension DirectImplReader: DirectImplReadable {}
   // expected-error@-1 {{extension for main class interface does not provide all required implementations}}
   // expected-note@-2 {{missing instance method 'freeze()'}}
   // expected-note@-3 {{missing class method 'tick()'}}
-  // expected-note@-4 {{add stubs for missing '@implementation' requirements}}
+  // expected-note@-4 {{add stubs for missing '@implementation' requirements}} {{50-50=\n    @objcDirect @objc(freeze)\n    public func freeze() {\n        <#code#>\n    \}\n\n    @objcDirect @objc(tick)\n    public class func tick() {\n        <#code#>\n    \}\n}}
   @objcDirect final func freeze() {}
   // expected-note@-1 {{'final' makes instance method 'freeze()' a helper, not an implementation of the header's declaration; remove 'final'}} {{15-21=}}
   // expected-error@-2 {{method 'freeze()' with Objective-C selector 'freeze' conflicts with previous declaration with the same Objective-C selector}}
@@ -141,23 +146,23 @@ extension DirectImplReader: DirectImplReadable {}
 @objc @implementation extension DirectImplAccessors {
   var directGetter: Int32 { get { 0 } set {} }
   // expected-error@-1 {{property 'directGetter' cannot be implemented in Swift because the header makes only its getter direct}}
-  // expected-note@-2 {{declare 'directGetter' in a category implemented in Objective-C}}
+  // expected-note@-2 {{declare 'directGetter' in a named category implemented in Objective-C}}
 
   @objcDirect var anotherDirectGetter: Int32 { get { 0 } set {} }
   // expected-error@-1 {{makes only its getter direct}}
-  // expected-note@-2 {{in a category}}
+  // expected-note@-2 {{in a named category}}
 
   var directSetter: Int32 { get { 0 } set {} }
   // expected-error@-1 {{makes only its setter direct}}
-  // expected-note@-2 {{in a category}}
+  // expected-note@-2 {{in a named category}}
 
   subscript(index: Int) -> Int { get { 0 } set {} }
   // expected-error@-1 {{subscript 'subscript(_:)' cannot be implemented in Swift because the header makes only its getter direct}}
-  // expected-note@-2 {{in a category}}
+  // expected-note@-2 {{in a named category}}
 
   var plainSetter: Int32 { get { 0 } set {} }
   // expected-error@-1 {{makes only its getter direct}}
-  // expected-note@-2 {{in a category}}
+  // expected-note@-2 {{in a named category}}
 
   @objcDirect var directAccessors: Int32 { get { 0 } set {} }
 
