@@ -539,7 +539,8 @@ static LinkageLimit getLinkageLimit(SILDeclRef constant) {
 
   if (auto *fn = dyn_cast<AbstractFunctionDecl>(d)) {
     // A direct symbol is exported only for a public access scope, or for any
-    // scope under -enable-testing. Dead-code elimination removes the others.
+    // scope under -enable-testing. The others are hidden, so that the linker
+    // can remove them if no code calls them.
     if (constant.isObjCDirect())
       return fn->getFormalAccessScope().isPublic() ||
                      fn->getModuleContext()->isTestingEnabled()
