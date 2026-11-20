@@ -41,7 +41,7 @@ import ObjectiveC
 
 // The header sorts declarations by name, so 'Cache' comes first.
 // CHECK-LABEL: @interface Cache
-// CHECK-NEXT: - (nonnull instancetype)initWithCapacity:(NSInteger)capacity OBJC_DESIGNATED_INITIALIZER SWIFT_OBJC_DIRECT;
+// CHECK-NEXT: - (nonnull instancetype)initWithCapacity:(NSInteger)capacity OBJC_DESIGNATED_INITIALIZER;
 // CHECK-NEXT: @property (nonatomic, readonly, SWIFT_OBJC_DIRECT_PROPERTY) NSInteger hits;
 // A class property's accessors are printed as class methods too.
 // CHECK-NEXT: SWIFT_CLASS_PROPERTY(@property (nonatomic, class, strong, SWIFT_OBJC_DIRECT_PROPERTY) Cache * _Nonnull shared;)
@@ -56,7 +56,7 @@ import ObjectiveC
 // PUBLIC: @property (nonatomic, readonly, SWIFT_OBJC_DIRECT_PROPERTY) NSInteger misses;
 // PUBLIC-NEXT: @property (nonatomic, readonly, SWIFT_OBJC_DIRECT_PROPERTY) NSInteger size;
 public final class Cache: NSObject {
-  @objcDirect public init(capacity: Int) { super.init() }
+  @objc public init(capacity: Int) { super.init() }
   @objcDirect public var hits: Int { 0 }
   @objcDirect public static var shared = Cache(capacity: 1)
   @objcDirect public var full: Bool { @objc(isFull) get { false } }

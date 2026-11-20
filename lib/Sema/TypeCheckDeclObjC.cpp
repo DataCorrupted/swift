@@ -2952,8 +2952,8 @@ getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict,
 }
 
 bool swift::isObjCDirectApplicable(const ValueDecl *VD) {
-  if (isa<DestructorDecl>(VD) || isa<AccessorDecl>(VD) ||
-      isa<ProtocolDecl>(VD->getDeclContext()))
+  if (isa<ConstructorDecl>(VD) || isa<DestructorDecl>(VD) ||
+      isa<AccessorDecl>(VD) || isa<ProtocolDecl>(VD->getDeclContext()))
     return false;
   auto *classDecl = VD->getDeclContext()->getSelfClassDecl();
   if (!classDecl ||
@@ -2969,16 +2969,13 @@ bool swift::isObjCDirectApplicable(const ValueDecl *VD) {
   if (attrs.hasAttribute<DynamicAttr>() ||
       attrs.hasAttribute<NSManagedAttr>() ||
       attrs.hasAttribute<OverrideAttr>() ||
-      attrs.hasAttribute<RequiredAttr>() ||
       attrs.hasAttribute<IBActionAttr>() ||
       attrs.hasAttribute<IBSegueActionAttr>() ||
       attrs.hasAttribute<IBOutletAttr>() ||
       attrs.hasAttribute<IBInspectableAttr>() ||
       attrs.hasAttribute<GKInspectableAttr>())
     return false;
-  // A designated initializer needs a final class.
-  auto *ctor = dyn_cast<ConstructorDecl>(VD);
-  return !ctor || !ctor->isDesignatedInit() || classDecl->isFinal();
+  return true;
 }
 
 bool swift::canKeyValueCodingReachStorage(const VarDecl *var,
@@ -4556,9 +4553,9 @@ private:
       if (reqCtor->isRequired() != cast<ConstructorDecl>(cand)->isRequired())
         return MatchOutcome::WrongRequiredAttr;
 
-    // Swift and ObjC must agree on directness. Swift cannot make only one
-    // accessor direct, so a header member with one direct accessor never
-    // matches.
+    // Swift and ObjC must agree on directness. Swift cannot make an
+    // initializer or only one accessor direct, so a header's direct
+    // initializer, or a header member with one direct accessor, never matches.
     auto isReqDirect = getObjCDirectnessInHeader(req);
     if (!isReqDirect || *isReqDirect != cand->isObjCDirect())
       return MatchOutcome::WrongDirectness;
@@ -4988,13 +4985,27 @@ private:
     }
 
     case MatchOutcome::WrongDirectness: {
+      if (auto *reqCtor = dyn_cast<ConstructorDecl>(req)) {
+        // "... the header makes it direct". The note also names the removal
+        // of 'objc_direct', and for a class factory, 'NS_SWIFT_NAME'.
+        diagnose(cand, diag::objc_implementation_partly_direct, cand, 2);
+        diagnose(cand, diag::objc_implementation_partly_direct_category, req,
+                 reqCtor->isFactoryInit() ? 2 : 1);
+        // The attribute checker runs after this checker, and would report
+        // '@objcDirect convenience init(tag:)' again.
+        if (auto *attr = cand->getAttrs().getAttribute<ObjCDirectAttr>())
+          attr->setInvalid();
+        return;
+      }
+
       auto isReqDirect = getObjCDirectnessInHeader(req);
       if (!isReqDirect) {
         auto *setter = cast<AbstractStorageDecl>(req)->getOpaqueAccessor(
             AccessorKind::Set);
         diagnose(cand, diag::objc_implementation_partly_direct, cand,
                  setter->isObjCDirectDispatched());
-        diagnose(cand, diag::objc_implementation_partly_direct_category, req);
+        diagnose(cand, diag::objc_implementation_partly_direct_category, req,
+                 0);
         return;
       }
 

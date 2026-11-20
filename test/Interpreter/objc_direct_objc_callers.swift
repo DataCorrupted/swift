@@ -33,7 +33,7 @@ public final class Widget: NSObject {
   let seed: Int
   var items: [Int: NSString] = [:]
 
-  @objcDirect public init(seed: Int) {
+  @objc public init(seed: Int) {
     self.seed = seed
     super.init()
   }
@@ -122,28 +122,6 @@ public final class TokenFactory: NSObject {
   @objcDirect public func makeToken() -> Token { Token() }
 }
 
-public class Base: NSObject {
-  @objc public var base: Int
-
-  public init(value: Int) {
-    base = value
-    super.init()
-  }
-
-  @objcDirect public convenience init(twice: Int) {
-    self.init(value: twice * 2)
-  }
-}
-
-public class Sub: Base {
-  @objc public var extra: String
-
-  public override init(value: Int) {
-    extra = "set by Sub"
-    super.init(value: value)
-  }
-}
-
 // MARK: - Key-value observing and subclass instances
 
 // main.m observes 'level'.
@@ -212,7 +190,7 @@ int main(void) {
     // CHECK-NEXT: +[Late first]
     // CHECK-NEXT: first=7
 
-    // A direct designated initializer of a final class, and a direct method.
+    // A direct method.
     Widget *w = [[Widget alloc] initWithSeed:21];
     printf("doubled=%ld\n", (long)[w doubled]);
     // CHECK-NEXT: doubled=42
@@ -309,13 +287,6 @@ int main(void) {
     printf("live after loop=%ld\n", (long)Token.live);
     // CHECK-NEXT: live=1
     // CHECK-NEXT: live after loop=0
-
-    // A direct convenience initializer called on a subclass delegates to the
-    // subclass's override, which initializes the subclass's property.
-    Sub *sub = [[Sub alloc] initWithTwice:3];
-    printf("sub: base=%ld extra=%s isSub=%d\n", (long)sub.base,
-           sub.extra.UTF8String, [sub isMemberOfClass:[Sub class]]);
-    // CHECK-NEXT: sub: base=6 extra=set by Sub isSub=1
 
     // Key-value coding finds no direct property, and doesn't write its storage.
     @try {

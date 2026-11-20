@@ -68,13 +68,11 @@ class ImpliedObjC: NSObject {
 
 struct NotObjCRepresentable {}
 
-final class InitClass: NSObject {
-  @objcDirect
-  init(ok value: Int) { super.init() }
-
-  @objcDirect
-  required init(bad value: String) { super.init() }
-  // expected-error@-2 {{'@objcDirect' cannot be applied to 'required' initializers}}
+class InitClass: NSObject {
+  @objcDirect init(value: Int) { super.init() }
+  // expected-error@-1 {{'@objcDirect' cannot be applied to an initializer}} {{3-15=}}
+  @objcDirect convenience init(twice: Int) { self.init(value: twice * 2) }
+  // expected-error@-1 {{'@objcDirect' cannot be applied to an initializer}}
 }
 
 class DeinitClass: NSObject {
@@ -303,110 +301,6 @@ class TopLevel: NSObject {
 
 // MARK: - Enclosing classes
 
-class NonFinalDesignated: NSObject {
-// expected-note@-1 {{add 'final' to 'NonFinalDesignated'}} {{1-1=final }}
-  @objcDirect init(value: Int) { super.init() }
-  // expected-error@-1 {{a designated '@objcDirect' initializer requires class 'NonFinalDesignated' to be 'final'}} {{none}}
-  // expected-note@-2 {{a subclass could neither override nor hide it}}
-  // expected-note@-3 {{replace '@objcDirect' with '@objc' to keep 'NonFinalDesignated' subclassable}} {{3-14=@objc}}
-}
-
-// The fix-it inserts 'final' after 'public'.
-public class PublicNonFinalDesignated: NSObject {
-// expected-note@-1 {{add 'final' to 'PublicNonFinalDesignated'}} {{8-8=final }}
-  @objcDirect public init(value: Int) { super.init() }
-  // expected-error@-1 {{a designated '@objcDirect' initializer requires class 'PublicNonFinalDesignated' to be 'final'}}
-  // expected-note@-2 {{a subclass could neither override nor hide it}}
-  // expected-note@-3 {{replace '@objcDirect' with '@objc' to keep 'PublicNonFinalDesignated' subclassable}}
-}
-
-// An open class can't be final, so there is no 'final' note.
-open class OpenDesignated: NSObject {
-  @objcDirect public init(value: Int) { super.init() }
-  // expected-error@-1 {{a designated '@objcDirect' initializer requires class 'OpenDesignated' to be 'final'}}
-  // expected-note@-2 {{a subclass could neither override nor hide it}}
-  // expected-note@-3 {{replace '@objcDirect' with '@objc' to keep 'OpenDesignated' subclassable}}
-}
-
-// With '@objc' written, the fix-it only removes '@objcDirect'.
-class NonFinalExplicitObjC: NSObject {
-// expected-note@-1 {{add 'final' to 'NonFinalExplicitObjC'}}
-  @objc @objcDirect init(value: Int) { super.init() }
-  // expected-error@-1 {{a designated '@objcDirect' initializer requires class 'NonFinalExplicitObjC' to be 'final'}}
-  // expected-note@-2 {{a subclass could neither override nor hide it}}
-  // expected-note@-3 {{remove '@objcDirect' to keep 'NonFinalExplicitObjC' subclassable}} {{9-21=}}
-}
-
-// A convenience initializer's class needn't be final.
-class NonFinalConvenience: NSObject {
-  init(value: Int) { super.init() }
-  fileprivate init(file: Int) { super.init() }
-  // expected-note@-1 {{'init(file:)' is 'fileprivate', so a subclass in another file can't override it}}
-  private init(hidden: Int) { super.init() }
-  // expected-note@-1 {{'init(hidden:)' is 'private', so a subclass can't override it}}
-  @objcDirect convenience init(twice: Int) { self.init(value: twice * 2) }
-  // Another direct initializer gets the check itself.
-  @objcDirect convenience init(quad: Int) { self.init(twice: quad * 2) }
-  @objcDirect convenience init(viaFile: Int) { self.init(file: viaFile) }
-  // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
-  @objcDirect convenience init(viaHidden: Int) {
-    if viaHidden > 0 { self.init(value: viaHidden) } else { self.init(hidden: 0) }
-    // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
-  }
-  // Swift doesn't check what a plain convenience initializer delegates to.
-  convenience init(plain: Int) { self.init(value: plain) }
-  // expected-note@-1 {{'init(plain:)' is a convenience initializer that isn't '@objcDirect'}}
-  @objcDirect convenience init(viaPlain: Int) { self.init(plain: viaPlain) }
-  // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
-}
-
-// An open class can have subclasses in other modules.
-open class OpenConvenience: NSObject {
-  public init(value: Int) { super.init() }
-  init(module: Int) { super.init() }
-  // expected-note@-1 {{'init(module:)' is 'internal', so a subclass in another module can't override it}}
-  package init(pkg: Int) { super.init() }
-  // expected-note@-1 {{'init(pkg:)' is 'package', so a subclass outside its package can't override it}}
-  @objcDirect public convenience init(twice: Int) { self.init(value: twice * 2) }
-  @objcDirect public convenience init(viaModule: Int) { self.init(module: viaModule) }
-  // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
-  @objcDirect public convenience init(viaPkg: Int) { self.init(pkg: viaPkg) }
-  // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
-}
-
-class Overridden: NSObject {
-  init(value: Int) { super.init() }
-  @objcDirect convenience init(twice: Int) { self.init(value: twice * 2) }
-  // expected-note@-1 {{overridden declaration is here}}
-  // expected-note@-2 {{overridden declaration is here}}
-  // expected-note@-3 {{initializer 'init(twice:)' declared here}}
-}
-
-class SameName: Overridden {
-  init(twice: Int) { super.init(value: twice) }
-  // expected-error@-1 {{initializer overrides an '@objcDirect' initializer}}
-}
-
-class SameNameConvenience: Overridden {
-  convenience init(twice: Int) { self.init(value: twice) }
-  // expected-error@-1 {{initializer overrides an '@objcDirect' initializer}}
-}
-
-class SameSelector: Overridden {
-  @objc(initWithTwice:) convenience init(label: Int) { self.init(value: label) }
-  // expected-error@-1 {{initializer 'init(label:)' with Objective-C selector 'initWithTwice:' conflicts with initializer 'init(twice:)' from superclass 'Overridden' with the same Objective-C selector}}
-}
-
-// In a class declared in Objective-C, it must reach an initializer a header
-// declares, such as 'init()'.
-extension NSObject {
-  @objcDirect convenience init(tag: Int) { self.init() }
-  convenience init(raw: Int) { self.init() }
-  // expected-note@-1 {{'init(raw:)' isn't in the header, so a subclass can't override it}}
-  @objcDirect convenience init(viaRaw: Int) { self.init(raw: viaRaw) }
-  // expected-error@-1 {{an '@objcDirect' initializer must delegate to an initializer every subclass can override}}
-}
-
 // A rejected '@objcDirect' doesn't make an override an error, even when the
 // subclass is checked first.
 class RejectedDirectSub: RejectedDirectBase {
@@ -415,31 +309,16 @@ class RejectedDirectSub: RejectedDirectBase {
   override var label: String { "sub" }
 }
 class RejectedDirectBase: RejectedDirectRoot {
-// expected-note@-1 {{add 'final' to 'RejectedDirectBase'}}
   @objcDirect dynamic func spin() {}
   // expected-error@-1 {{'@objcDirect' cannot be applied to a 'dynamic' instance method; 'dynamic' requires dispatch through the Objective-C runtime}}
   @objcDirect init(value: Int) { super.init() }
-  // expected-error@-1 {{a designated '@objcDirect' initializer requires class 'RejectedDirectBase' to be 'final'}}
-  // expected-note@-2 {{a subclass could neither override nor hide it}}
-  // expected-note@-3 {{replace '@objcDirect' with '@objc' to keep 'RejectedDirectBase' subclassable}}
+  // expected-error@-1 {{'@objcDirect' cannot be applied to an initializer}}
   @objcDirect override var label: String { "base" }
   // expected-error@-1 {{an '@objcDirect' property cannot override a superclass declaration}}
 }
 class RejectedDirectRoot: NSObject {
   @objc var label: String { "root" }
   // expected-note@-1 {{overridden declaration is here}}
-}
-class RejectedGenericSub<T>: RejectedGeneric<T> {
-  convenience init(twice: Int) { self.init() }
-}
-class RejectedGeneric<T>: NSObject {
-  @objcDirect convenience init(twice: Int) { self.init() }
-  // expected-error@-1 {{'@objcDirect' cannot be applied to members of 'RejectedGeneric', which is not exposed to Objective-C}}
-}
-
-final class FinalInits: NSObject {
-  @objcDirect init(value: Int) { super.init() }
-  @objcDirect convenience init(twice: Int) { self.init(value: twice * 2) }
 }
 
 class PureSwift {
@@ -559,28 +438,6 @@ class PurgingCache: CacheBase {
 class DirectPurgingCache: CacheBase {
   @objc(purge) @objcDirect func purgeNow() {}
   // expected-error@-1 {{method 'purgeNow()' with Objective-C selector 'purge' conflicts with method 'purge()' from superclass 'CacheBase' with the same Objective-C selector}}
-}
-
-// MARK: - Redeclared initializers
-
-// A subclass can't redeclare a direct convenience initializer by its Swift
-// name, even with another selector, '@nonobjc' or 'private'.
-class Redeclared: NSObject {
-  init(value: Int) { super.init() }
-  @objcDirect convenience init(twice: Int) { self.init(value: twice * 2) }
-  // expected-note@-1 3 {{overridden declaration is here}}
-}
-class OtherSelector: Redeclared {
-  @objc(initWithOther:) convenience init(twice: Int) { self.init(value: twice) }
-  // expected-error@-1 {{initializer overrides an '@objcDirect' initializer}}
-}
-class NonObjCRedeclared: Redeclared {
-  @nonobjc convenience init(twice: Int) { self.init(value: twice) }
-  // expected-error@-1 {{initializer overrides an '@objcDirect' initializer}}
-}
-class PrivateRedeclared: Redeclared {
-  private convenience init(twice: Int) { self.init(value: twice) }
-  // expected-error@-1 {{initializer overrides an '@objcDirect' initializer}}
 }
 
 // MARK: - '@backDeployed' and actors

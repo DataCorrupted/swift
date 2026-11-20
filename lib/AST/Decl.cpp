@@ -11520,6 +11520,11 @@ bool AbstractFunctionDecl::isObjCInstanceMethod() const {
 }
 
 bool ValueDecl::isObjCDirect() const {
+  // The attribute checker rejects the attribute here, but it can run after
+  // other checks, e.g. those of '@objc @implementation'.
+  if (isa<ConstructorDecl>(this) || isa<DestructorDecl>(this))
+    return false;
+
   if (getAttrs().hasAttribute<ObjCDirectAttr>())
     return true;
 

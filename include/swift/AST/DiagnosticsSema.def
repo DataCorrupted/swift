@@ -2146,12 +2146,15 @@ NOTE(objc_implementation_directness_needs_feature,none,
      "'-enable-experimental-feature ObjCDirect'",
      ())
 ERROR(objc_implementation_partly_direct,none,
-      "%kind0 cannot be implemented in Swift because the header makes only "
-      "its %select{getter|setter}1 direct",
-      (const ValueDecl *, bool))
+      "%kind0 cannot be implemented in Swift because the header makes "
+      "%select{only its getter|only its setter|it}1 direct",
+      (const ValueDecl *, unsigned))
 NOTE(objc_implementation_partly_direct_category,none,
-     "declare %0 in a category implemented in Objective-C",
-     (const ValueDecl *))
+     "declare %0 in a category implemented in Objective-C"
+     "%select{|, or remove 'objc_direct' from it in the header|, remove "
+     "'objc_direct' from it in the header, or use 'NS_SWIFT_NAME' to import it "
+     "as a class method}1",
+     (const ValueDecl *, unsigned))
 
 ERROR(objc_implementation_candidate_has_error_convention,none,
       "%kind0 does not match the declaration in the header because it throws an "
@@ -2696,8 +2699,9 @@ NOTE(objc_direct_async_completion_handler_form,none,
 ERROR(objc_direct_override,none,
       "an '@objcDirect' %kindonly0 cannot override a superclass declaration",
       (const ValueDecl *))
-ERROR(objc_direct_on_deinit,none,
-      "'@objcDirect' cannot be applied to 'deinit'", ())
+ERROR(objc_direct_on_init_or_deinit,none,
+      "'@objcDirect' cannot be applied to %select{an initializer|'deinit'}0",
+      (bool))
 ERROR(objc_direct_on_accessor,none,
       "'@objcDirect' cannot be applied to accessors; apply it to the "
       "%kindonly0 to make both accessors direct",
@@ -2725,8 +2729,6 @@ ERROR(objc_direct_iboutlet,none,
 GROUPED_ERROR(witness_objc_direct,ObjCDirect,none,
       "%kind0 cannot satisfy a requirement of '@objc' protocol %1 because it "
       "is %select{a direct method|direct}2", (const ValueDecl *, Identifier, bool))
-ERROR(objc_direct_required_init,none,
-      "'@objcDirect' cannot be applied to 'required' initializers", ())
 ERROR(objc_direct_not_in_class,none,
       "'@objcDirect' can only be applied to members of a class declared at "
       "file scope", ())
@@ -2734,21 +2736,6 @@ ERROR(objc_direct_class_not_objc,none,
       "'@objcDirect' cannot be applied to members of %0, which is not exposed "
       "to Objective-C",
       (const ValueDecl *))
-GROUPED_ERROR(objc_direct_init_nonfinal,ObjCDirect,none,
-      "a designated '@objcDirect' initializer requires class %0 to be 'final'",
-      (const ValueDecl *))
-NOTE(objc_direct_init_nonfinal_reason,none,
-     "a subclass could neither override nor hide it", ())
-NOTE(objc_direct_init_nonfinal_add_final,none,
-     "add 'final' to %0", (const ValueDecl *))
-NOTE(objc_direct_init_nonfinal_remove_attr,none,
-     "%select{remove '@objcDirect'|replace '@objcDirect' with '@objc'}1 to "
-     "keep %0 subclassable", (const ValueDecl *, bool))
-GROUPED_ERROR(objc_direct_init_implementation_designated,ObjCDirect,none,
-      "%select{a designated initializer in an '@objc @implementation' "
-      "extension can't be '@objcDirect'|"
-      "%1 can't be '@objcDirect': the header makes it a designated "
-      "initializer}0", (bool, const ValueDecl *))
 NOTE(objc_direct_init_header_marked,none,
      "remove 'NS_DESIGNATED_INITIALIZER' from %0; %1 needs a designated "
      "initializer that isn't direct",
@@ -2762,21 +2749,6 @@ NOTE(objc_direct_init_header_direct_members,none,
      "'objc_direct_members' makes %0 direct; declare the designated "
      "initializers of %1 in a class extension without 'objc_direct_members'",
      (const ValueDecl *, const ValueDecl *))
-GROUPED_ERROR(objc_direct_init_delegation,ObjCDirect,none,
-      "an '@objcDirect' initializer must delegate to an initializer every "
-      "subclass can override", ())
-NOTE(objc_direct_init_delegation_not_in_header,none,
-     "%0 isn't in the header, so a subclass can't override it",
-     (const ValueDecl *))
-NOTE(objc_direct_init_delegation_access,none,
-     "%0 is '%select{private|fileprivate|internal|package}1', so a subclass "
-     "%select{|in another file |in another module |outside its package }1"
-     "can't override it", (const ValueDecl *, AccessLevel))
-NOTE(objc_direct_init_delegation_convenience,none,
-     "%0 is a convenience initializer that isn't '@objcDirect'",
-     (const ValueDecl *))
-GROUPED_ERROR(objc_direct_init_override,ObjCDirect,none,
-      "initializer overrides an '@objcDirect' initializer", ())
 GROUPED_ERROR(objc_direct_init_designated_ancestor,ObjCDirect,none,
       "Objective-C code can initialize %0 with direct designated %kind1 of "
       "%2, which skips the initializers of %0",

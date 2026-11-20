@@ -3424,8 +3424,9 @@ public:
   bool isObjC() const;
 
   /// Whether this declaration is written '@objcDirect' in Swift, or is an
-  /// accessor whose storage is. isObjCDirectDispatched() also covers members
-  /// imported from Clang's objc_direct.
+  /// accessor whose storage is. An initializer or a deinitializer never is.
+  /// isObjCDirectDispatched() also covers members imported from Clang's
+  /// objc_direct.
   bool isObjCDirect() const;
 
   /// Whether this declaration is dispatched directly: written '@objcDirect' in

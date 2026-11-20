@@ -77,38 +77,22 @@ class InternalClass: NSObject {
   @objcDirect public func f() {}
 }
 
-// A designated initializer has a vtable entry even in a final class. Making
-// it direct drops its allocating entry point's Tj and Tq, and F's Mu, since F
-// has no other vtable entry.
-// TBD-NOT: $s3Lib1FC1vACSi_tcfCTj
-// TBD-NOT: $s3Lib1FC1vACSi_tcfCTq
-// TBD-NOT: $s3Lib1FCMu
-// PLAIN-TBD-DAG: $s3Lib1FC1vACSi_tcfCTj
-// PLAIN-TBD-DAG: $s3Lib1FC1vACSi_tcfCTq
-// PLAIN-TBD-DAG: $s3Lib1FCMu
-public final class F: NSObject {
-  @objcDirect public init(v: Int) { super.init() }
-}
-
 // MARK: - The same Swift symbols as '@objc final'
 
 // For Swift clients, '@objcDirect' has the ABI effect of 'final'. Control:
-// '@objc final', or plain '@objc' on an initializer, which can't be 'final'.
+// '@objc final'.
 // RUN: sed -E -e 's/@objcDirect (.*)(func|var|subscript)/@objc \1final \2/' \
-// RUN:   -e 's/@objcDirect/@objc/' %s > %t/Final.swift
+// RUN:   %s > %t/Final.swift
 // RUN: %target-swift-frontend -emit-ir -enable-library-evolution \
 // RUN:   -module-name Lib -package-name P -emit-tbd -emit-tbd-path %t/Final.tbd \
 // RUN:   -tbd-install_name Lib %t/Final.swift -o /dev/null
 
-// The Swift symbols differ only in F's Tj, Tq and Mu, described above.
 // RUN: %llvm-nm %t/Lib.tbd | grep '\$s3Lib' > %t/Lib.syms
-// RUN: %llvm-nm %t/Final.tbd | grep '\$s3Lib' \
-// RUN:   | grep -v -e '\$s3Lib1FC1vACSi_tcfCT[jq]' -e '\$s3Lib1FCMu' > %t/Final.syms
+// RUN: %llvm-nm %t/Final.tbd | grep '\$s3Lib' > %t/Final.syms
 // RUN: diff %t/Lib.syms %t/Final.syms
 
 // Kinds has the member kinds that R lacks.
 public class Kinds: NSObject {
   @objcDirect public subscript(i: Int) -> Int { get { i } set {} }
   @objcDirect public class func make() -> Int { 2 }
-  @objcDirect public convenience init(twice: Int) { self.init() }
 }

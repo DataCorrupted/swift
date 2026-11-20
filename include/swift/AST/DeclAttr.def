@@ -953,8 +953,8 @@ SIMPLE_DECL_ATTR(yield_once, Coroutine,
   UserInaccessible | ABIBreakingToAdd | ABIBreakingToRemove | APIBreakingToAdd | APIBreakingToRemove | EquivalentInABIAttr,
   180)
 
-// OnDestructor and OnAccessor are admitted for a better diagnostic; both are
-// rejected during type checking.
+// OnConstructor, OnDestructor and OnAccessor are admitted for a better
+// diagnostic; all three are rejected during type checking.
 SIMPLE_DECL_ATTR(objcDirect, ObjCDirect,
   OnFunc | OnConstructor | OnDestructor | OnVar | OnSubscript | OnAccessor,
   ABIBreakingToAdd | ABIBreakingToRemove | APIBreakingToAdd | APIStableToRemove | ForbiddenInABIAttr,

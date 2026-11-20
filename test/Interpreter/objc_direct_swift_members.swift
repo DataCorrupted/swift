@@ -35,35 +35,9 @@ class SubTally: Tally {
   }
 }
 
-// A direct designated initializer requires a final class.
-final class Counter: NSObject {
-  var v: Int
-
-  @objcDirect init(value: Int) {
-    v = value
-    super.init()
-  }
-
-  override convenience init() { self.init(value: 7) }
-}
-
-final class Tagged: NSObject {
-  var tag: String
-  var extra = 5
-  init(tag: String) {
-    self.tag = tag
-    super.init()
-  }
-  @objcDirect convenience init(twice t: String) { self.init(tag: t + t) }
-}
-
-let c = Counter()
-// CHECK: v=7
-print("v=\(c.v)")
-
 var w: Counting = Tally()
 w.total = 10
-// CHECK-NEXT: total=10 count=11
+// CHECK: total=10 count=11
 print("total=\(w.total) count=\(w.count())")
 
 let s = SubTally(extra: 9)
@@ -75,16 +49,10 @@ ws.total = 4
 // CHECK-NEXT: sub total=4 count=5
 print("sub total=\(ws.total) count=\(ws.count())")
 
-let t = Tagged(twice: "x")
-// CHECK-NEXT: Tagged tag=xx extra=5
-print("\(type(of: t)) tag=\(t.tag) extra=\(t.extra)")
-
 // Direct members are invisible to the Objective-C runtime.
-// CHECK-NEXT: false false false false
+// CHECK-NEXT: false false
 print(s.responds(to: NSSelectorFromString("count")),
-      s.responds(to: NSSelectorFromString("total")),
-      c.responds(to: NSSelectorFromString("initWithValue:")),
-      t.responds(to: NSSelectorFromString("initWithTwice:")))
+      s.responds(to: NSSelectorFromString("total")))
 
 // A direct property's ivar has no type encoding, so KVC cannot write it behind
 // the property's back; it raises instead.

@@ -194,11 +194,6 @@ public:
 
   void visitConstructorDecl(ConstructorDecl *constructor) {
     if (!requiresObjCMethodDescriptor(constructor)) return;
-
-    // @objcDirect initializers are not msgSend-dispatchable either.
-    if (constructor->isObjCDirect())
-      return;
-
     auto descriptor = emitObjCMethodDescriptorParts(IGM, constructor,
                                                     /*concrete*/true);
 

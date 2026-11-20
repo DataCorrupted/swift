@@ -1463,9 +1463,8 @@ std::string SILDeclRef::mangle(ManglingKind MKind) const {
   }
 
   // @objcDirect methods use Clang's ObjC method mangling with the direct ABI
-  // suffix instead of Swift's mangling. This covers every entry point kind
-  // (Func and Initializer alike) because it precedes the switch below; only the
-  // foreign entry point is direct, which `isObjCDirect()` already checks.
+  // suffix instead of Swift's mangling. Only the foreign entry point is
+  // direct, which `isObjCDirect()` already checks.
   if (isObjCDirect()) {
     auto *AFD = cast<AbstractFunctionDecl>(getDecl());
 
@@ -1485,9 +1484,6 @@ std::string SILDeclRef::mangle(ManglingKind MKind) const {
     llvm::SmallString<64> selectorBuf;
     StringRef selectorStr = AFD->getObjCSelector().getString(selectorBuf);
 
-    // Constructors are not instance members per ValueDecl::isInstanceMember(),
-    // but their ObjC selector (-initWithX:) is an instance method, so use
-    // isObjCInstanceMethod() to pick '-' vs '+' the way Clang does.
     std::string result;
     llvm::raw_string_ostream OS(result);
     // The 'D' name also under Clang's old ABI: an ObjC caller built with that

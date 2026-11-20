@@ -228,9 +228,10 @@ void diagnoseObjCDirectDesignatedInitInHeader(const ConstructorDecl *init);
 void diagnoseObjCDirectDesignatedInitAncestor(const ClassDecl *classDecl,
                                               const Decl *where);
 
-/// Returns true if '@objcDirect' can go on \p VD: a member of a non-generic
-/// class exposed to Objective-C, visible to the whole module, without an
-/// attribute that rules it out, e.g. 'dynamic' or 'override', otherwise false.
+/// Returns true if '@objcDirect' can go on \p VD: a method, property or
+/// subscript of a non-generic class exposed to Objective-C, visible to the
+/// whole module, without an attribute that rules it out, e.g. 'dynamic' or
+/// 'override', otherwise false.
 /// The attribute checker diagnoses the rest, but it can run after the
 /// inference of '@objc' or 'final'.
 bool isObjCDirectApplicable(const ValueDecl *VD);

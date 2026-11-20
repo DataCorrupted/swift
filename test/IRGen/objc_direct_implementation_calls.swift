@@ -37,7 +37,6 @@ typedef struct { long a, b, c; } Triple;
 
 @interface Calc : NSObject
 - (instancetype)init NS_DESIGNATED_INITIALIZER;
-- (instancetype)initWithBase:(long)base __attribute__((objc_direct));
 - (Triple)triple __attribute__((objc_direct));
 - (NSString *)name __attribute__((objc_direct));
 + (long)make __attribute__((objc_direct));
@@ -66,10 +65,6 @@ import Foundation
   @objcDirect var count: Int = 0
 
   override init() { super.init() }
-  @objcDirect convenience init(base: Int) {
-    self.init()
-    count = base
-  }
 
   @objcDirect func triple() -> Triple { Triple(a: 1, b: 2, c: 3) }
   @objcDirect func name() -> String! { "calc" }
@@ -91,14 +86,13 @@ import Foundation
 }
 
 // CHECK-LABEL: define {{.*}}@"$s1M3useyyF"()
-// CHECK: call {{.*}}@"$sSo4CalcC1ME4baseABSi_tcfC"(
 // CHECK: call {{.*}}@"$sSo4CalcC1ME6tripleSo6TripleayF"(
 // CHECK: call {{.*}}@"$sSo4CalcC1ME5countSivs"(
 // CHECK: call {{.*}}@"$sSo4CalcC1ME5countSivg"(
 // CHECK: call {{.*}}@"$sSo4CalcC1ME4makeSiyFZ"(
 // CHECK: call {{.*}}@"$sSo4CalcC1ME5extraSiyF"(
 func use() {
-  let c = Calc(base: 1)
+  let c = Calc()
   _ = c.triple()
   c.count = 2
   _ = c.count
@@ -142,17 +136,6 @@ func mismatch(_ c: Calc) -> String { c.name() }
 // HEADER-LABEL: sil hidden [ossa] @$s1M8viaBlockyySo4CalcCF :
 // HEADER: function_ref @$sSo4CalcC3runyyyycFTo :
 func viaBlock(_ c: Calc) { c.run {} }
-
-// A 'self.init' calls the native entry point, unless the code may be inlined
-// into another module, where it sends the message.
-// HEADER-LABEL: sil hidden [ossa] @$sSo4CalcC1ME6halvedABSi_tcfC :
-// HEADER: function_ref @$sSo4CalcC1ME4baseABSi_tcfc :
-// HEADER-LABEL: sil [serialized] [ossa] @$sSo4CalcC1ME7doubledABSi_tcfC :
-// HEADER: objc_method {{.*}} #Calc.init!initializer.foreign
-extension Calc {
-  convenience init(halved: Int) { self.init(base: halved / 2) }
-  @inlinable public convenience init(doubled: Int) { self.init(base: doubled * 2) }
-}
 
 // MARK: - Visibility, renamed getters, helpers and 'await'
 

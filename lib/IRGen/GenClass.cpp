@@ -1816,11 +1816,6 @@ namespace {
     void visitConstructorDecl(ConstructorDecl *constructor) {
       if (!isBuildingProtocol() &&
           !requiresObjCMethodDescriptor(constructor)) return;
-
-      // @objcDirect initializers are not callable via objc_msgSend.
-      if (constructor->isObjCDirect())
-        return;
-
       getMethodList(constructor).push_back(constructor);
     }
 

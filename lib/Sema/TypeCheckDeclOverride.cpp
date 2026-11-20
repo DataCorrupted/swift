@@ -2224,15 +2224,6 @@ static bool checkSingleOverride(ValueDecl *override, ValueDecl *base) {
     return true;
   }
 
-  // A direct initializer implies 'final', so nothing can override it. The
-  // attribute checker may not have rejected an invalid one yet.
-  if (isa<ConstructorDecl>(base) && base->isObjCDirect() &&
-      isObjCDirectApplicable(base)) {
-    override->diagnose(diag::objc_direct_init_override);
-    base->diagnose(diag::overridden_here);
-    return true;
-  }
-
   auto [status, constraint] = checkOverrideAvailability(override, base);
   switch (status) {
   case OverrideAvailability::BaseUnavailable: {

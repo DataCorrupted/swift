@@ -28,7 +28,6 @@
 // Absences use prefixes of their own, so each one scans the whole IR.
 // ABSENT-NOT: -[_TtC
 // ABSENT-NOT: L_selector_data(bar)
-// ABSENT-NOT: L_selector_data(initWithValue:)
 
 import Foundation
 
@@ -49,28 +48,6 @@ class Foo: NSObject {
   // CHECK-DAG: define internal void @"$s{{.*}}12normalMethodyyFTo"(ptr %0, ptr %1)
   // CHECK-DAG: @"\01L_selector_data(normalMethod)"
   @objc final func normalMethod() {}
-}
-
-// Overloaded initializers mangle by selector, so each gets its own symbol.
-@objc
-final class Inits: NSObject {
-  // CHECK-DAG: define hidden ptr @"-[Inits initWithValue:]D"(ptr %0, i64 %1)
-  @objcDirect init(value: Int) { super.init() }
-
-  // CHECK-DAG: define hidden ptr @"-[Inits initWithName:]D"(ptr %0, ptr %1)
-  @objcDirect init(name: String) { super.init() }
-
-  // CHECK-DAG: define hidden ptr @"-[Inits initWithX:y:]D"(ptr %0, i64 %1, i64 %2)
-  @objcDirect init(x: Int, y: Int) { super.init() }
-}
-
-// In a class that isn't final, a direct convenience initializer loses its own
-// method-list entry, but not that of the initializer it delegates to.
-// CHECK-DAG: @_INSTANCE_METHODS_{{.*}}10Delegating = {{.*}}@"\01L_selector_data(initWithLevel:)"
-// ABSENT-NOT: L_selector_data(initWithDoubled:)
-class Delegating: NSObject {
-  @objc init(level: Int) { super.init() }
-  @objcDirect convenience init(doubled: Int) { self.init(level: doubled * 2) }
 }
 
 // The class segment is the printed @interface name, not the mangled _TtC name.

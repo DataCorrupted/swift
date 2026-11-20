@@ -4,8 +4,6 @@
 // RUN: %empty-directory(%t)
 // RUN: split-file %s %t
 // RUN: %target-swift-emit-silgen -enable-experimental-feature ObjCDirect \
-// RUN:   %t/swift.swift | %FileCheck %s
-// RUN: %target-swift-emit-silgen -enable-experimental-feature ObjCDirect \
 // RUN:   -import-objc-header %t/Codec.h %t/imported.swift \
 // RUN:   | %FileCheck %s --check-prefix=IMPORTED
 // The calls are the same without the feature and the flag.
@@ -19,48 +17,6 @@
 // RUN:   | %FileCheck %s --check-prefix=IR
 // RUN: %target-swift-emit-ir -import-objc-header %t/Codec.h \
 // RUN:   %t/imported.swift | %FileCheck %s --check-prefix=IR-OLDABI
-
-//--- swift.swift
-
-import Foundation
-
-final class DelegatingInit: NSObject {
-  var v: Int
-  @objcDirect init(value: Int) { v = value; super.init() }
-  override convenience init() { self.init(value: 7) }
-  @objcDirect convenience init(twice: Int) { self.init(value: twice * 2) }
-}
-
-// CHECK-LABEL: sil {{.*}}DelegatingInitCACycfc :
-// CHECK-NOT: objc_method
-// CHECK: function_ref @{{.*}}DelegatingInitC5valueACSi_tcfc
-// CHECK-NOT: objc_method
-// CHECK: } // end sil function
-
-// CHECK-LABEL: sil {{.*}}DelegatingInitC5twiceACSi_tcfc :
-// CHECK-NOT: objc_method
-// CHECK: function_ref @{{.*}}DelegatingInitC5valueACSi_tcfc
-// CHECK-NOT: objc_method
-// CHECK: } // end sil function
-
-// In a non-final class, delegation to another direct initializer is static,
-// and to a designated one it dispatches, so a subclass's override runs.
-class OpenDelegating: NSObject {
-  var v: Int
-  init(value: Int) { v = value; super.init() }
-  @objcDirect convenience init(twice: Int) { self.init(value: twice * 2) }
-  @objcDirect convenience init(quad: Int) { self.init(twice: quad * 2) }
-}
-
-// CHECK-LABEL: sil {{.*}}OpenDelegatingC5twiceACSi_tcfc :
-// CHECK: class_method {{.*}}, #OpenDelegating.init!allocator
-// CHECK: } // end sil function
-
-// CHECK-LABEL: sil {{.*}}OpenDelegatingC4quadACSi_tcfc :
-// CHECK-NOT: objc_method
-// CHECK: function_ref @{{.*}}OpenDelegatingC5twiceACSi_tcfc
-// CHECK-NOT: objc_method
-// CHECK: } // end sil function
 
 //--- Codec.h
 

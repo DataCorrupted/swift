@@ -1757,20 +1757,9 @@ public:
       } else {
         // Note: if we ever implement delegating from one designated initializer
         // to another, this won't be correct; that should do a direct dispatch.
-        auto *ctor = ctorRef->getDecl();
-        constant = constant.asForeign(ctor->isObjC() && !ctor->isObjCDirect());
+        constant = constant.asForeign(ctorRef->getDecl()->isObjC());
       }
     }
-
-    // Delegation to an initializer written in Swift with '@objcDirect' is a
-    // static call, since '@objcDirect' implies 'final', and so is one to an
-    // imported initializer whose native entry point this module implements.
-    // To any other one imported from Objective-C, it stays a message send
-    // here, and IRGen calls Clang's symbol for it instead, after a check for a
-    // subclass's override if the initializer is designated.
-    bool isStaticDirectInit =
-        ctorRef->getDecl()->isObjCDirect() ||
-        SGF.getObjCDirectImplementationRef(constant).has_value();
 
     // Determine the callee. This is normally the allocating
     // entry point, unless we're delegating to an ObjC initializer.
@@ -1779,8 +1768,7 @@ public:
       setCallee(Callee::forWitnessMethod(
           SGF, self.getType().getASTType(),
           constant, subs, expr));
-    } else if (!isStaticDirectInit &&
-               (useAllocatingCtor || constant.isForeign) &&
+    } else if ((useAllocatingCtor || constant.isForeign) &&
                !isSelfCallToReplacedInDynamicReplacement &&
                ((constant.isForeign && !useAllocatingCtor) ||
                 getMethodDispatch(ctorRef->getDecl()) == MethodDispatch::Class)) {

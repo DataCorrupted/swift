@@ -569,11 +569,7 @@ public:
     // export it. isObjC() is false for _read and _modify, which ObjC cannot
     // call.
     if (AFD->isObjCDirect() && AFD->isObjC()) {
-      if (isa<ConstructorDecl>(AFD))
-        addFunction(
-            SILDeclRef(AFD, SILDeclRef::Kind::Initializer, /*isForeign=*/true));
-      else
-        addFunction(SILDeclRef(AFD).asForeign());
+      addFunction(SILDeclRef(AFD).asForeign());
       return;
     }
 
