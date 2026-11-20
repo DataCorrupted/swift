@@ -9,15 +9,20 @@
 
 // A direct member loads the selector when it's recorded.
 // RUN: env MallocScribble=1 not %target-swift-frontend -typecheck -I %t \
-// RUN:   %t/direct.swift -enable-experimental-feature ObjCDirect
+// RUN:   %t/direct.swift -enable-experimental-feature ObjCDirect 2>&1 \
+// RUN:   | %FileCheck %s
 
 // One more entry first changes when the table grows.
 // RUN: env MallocScribble=1 not %target-swift-frontend -typecheck -I %t \
-// RUN:   %t/shifted.swift -enable-experimental-feature ObjCDirect
+// RUN:   %t/shifted.swift -enable-experimental-feature ObjCDirect 2>&1 \
+// RUN:   | %FileCheck %s
 
 // An explicit '@objc' name loads it too.
 // RUN: env MallocScribble=1 not %target-swift-frontend -typecheck -I %t \
-// RUN:   %t/plain.swift
+// RUN:   %t/plain.swift 2>&1 | %FileCheck %s
+
+// Each method clashes with a property getter's selector.
+// CHECK: error: method 'g29()' with Objective-C selector 'p29' conflicts with getter for 'p29'
 
 //--- module.modulemap
 

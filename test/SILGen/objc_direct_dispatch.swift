@@ -1,9 +1,12 @@
 // REQUIRES: objc_interop
 // REQUIRES: swift_feature_ObjCDirect
 
-// RUN: %target-swift-emit-silgen -enable-experimental-feature ObjCDirect %s | %FileCheck %s
-// RUN: %target-swift-emit-silgen -enable-experimental-feature ObjCDirect %s | %FileCheck %s --check-prefix=WITNESS
-// RUN: %target-swift-emit-silgen -enable-experimental-feature ObjCDirect %s | %FileCheck %s --check-prefix=VTABLE
+// RUN: %empty-directory(%t)
+// RUN: %target-swift-emit-silgen -enable-experimental-feature ObjCDirect %s \
+// RUN:   -o %t/out.sil
+// RUN: %FileCheck %s < %t/out.sil
+// RUN: %FileCheck %s --check-prefix=WITNESS < %t/out.sil
+// RUN: %FileCheck %s --check-prefix=VTABLE < %t/out.sil
 
 import Foundation
 

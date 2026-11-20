@@ -4,7 +4,11 @@
 
 // '@objcDirect' implies '@objc' in every declaration order.
 
-// RUN: %target-swift-frontend -emit-ir -enable-experimental-feature ObjCDirect %s | %FileCheck %s
+// RUN: %empty-directory(%t)
+// RUN: %target-swift-frontend -emit-ir -enable-experimental-feature ObjCDirect \
+// RUN:   %s -o %t/out.ll
+// RUN: %FileCheck %s < %t/out.ll
+// RUN: %FileCheck %s --check-prefix=ABSENT < %t/out.ll
 // RUN: %target-swift-frontend -emit-ir -swift-version 6 -parse-as-library \
 // RUN:   -enable-experimental-feature ObjCDirect %s \
 // RUN:   | %FileCheck %s --check-prefix=ISOLATION
@@ -45,9 +49,6 @@ extension C {
 }
 
 // MARK: - Composing with other attributes
-
-// RUN: %target-swift-frontend -emit-ir -enable-experimental-feature ObjCDirect \
-// RUN:   %s | %FileCheck %s --check-prefix=ABSENT
 
 // '@objcDirect' takes precedence over a '@nonobjc' extension, as '@objc' does.
 // CHECK-DAG: define {{.*}}@"-[C inNonObjCExtension]D"(ptr %0)
