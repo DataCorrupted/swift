@@ -2502,7 +2502,10 @@ static void emitEntryPointArgumentsCOrObjC(IRGenSILFunction &IGF,
   // signature and takes self without a trailing _cmd.
   bool isDirect = IGF.CurSILFn->isObjCDirect();
   ForeignFunctionInfo foreignInfo =
-      IGF.IGM.getForeignFunctionInfo(funcTy, isDirect);
+      IGF.IGM
+          .getSignature(funcTy, FunctionPointerKind(funcTy),
+                        /*forStaticCall=*/isDirect)
+          .getForeignInfo();
   assert(foreignInfo.ClangInfo);
   auto &FI = *foreignInfo.ClangInfo;
 
