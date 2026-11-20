@@ -6401,15 +6401,17 @@ static void maybeDiagnoseCallToKeyValueObserveMethod(const Expr *E,
 
       // Other Foundation APIs that convert a key path to its key-value coding
       // string, and trap without one, but need no KVO compliance: only the
-      // direct-property error below applies to them.
-      enum class KeyPathStringUse { None, KVO, KVC };
+      // direct-property error below applies to them. A notification that the
+      // code sends itself, e.g. 'willChangeValue(for:)', needs only the string.
+      enum class KeyPathStringUse { None, KVO, KVONotification, KVC };
       auto keyPathStringUse = [&]() {
         if (fn->getModuleContext()->getName() != C.Id_Foundation)
           return KeyPathStringUse::None;
         auto name = fn->getName();
         auto init = DeclBaseName::createConstructor();
-        if (name.isCompoundName("publisher", {"for", "options"}) ||
-            name.isCompoundName("willChangeValue", {"for"}) ||
+        if (name.isCompoundName("publisher", {"for", "options"}))
+          return KeyPathStringUse::KVO;
+        if (name.isCompoundName("willChangeValue", {"for"}) ||
             name.isCompoundName("didChangeValue", {"for"}) ||
             name.isCompoundName("willChangeValue",
                                 {"for", "withSetMutation", "using"}) ||
@@ -6417,7 +6419,7 @@ static void maybeDiagnoseCallToKeyValueObserveMethod(const Expr *E,
                                 {"for", "withSetMutation", "using"}) ||
             name.isCompoundName("willChange", {"", "valuesAt", "for"}) ||
             name.isCompoundName("didChange", {"", "valuesAt", "for"}))
-          return KeyPathStringUse::KVO;
+          return KeyPathStringUse::KVONotification;
         if (name.isCompoundName(init, {"keyPath", "ascending"}) ||
             name.isCompoundName(init, {"keyPath", "ascending", "comparator"}) ||
             name.isCompoundName(init, {"forKeyPath"}))

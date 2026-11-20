@@ -130,6 +130,12 @@ func importedKeyPathStringAPIs() {
   // expected-error@-1 {{passing reference to direct property 'level' to key-value coding API 'init(keyPath:ascending:)' does not work at runtime, because key-value coding cannot find its accessors}}
   _ = NSExpression(forKeyPath: \Meter.level)
   // expected-error@-1 {{passing reference to direct property 'level' to key-value coding API 'init(forKeyPath:)' does not work at runtime}}
+
+  // A notification that the code sends itself needs only the string.
+  Gauge().willChangeValue(for: \.level)
+  Gauge().didChangeValue(for: \.level)
+  Meter().willChangeValue(for: \.level)
+  // expected-error@-1 {{passing reference to direct property 'level' to KVO method 'willChangeValue(for:)' does not work at runtime, because key-value coding cannot find its accessors}}
 }
 
 @objc @implementation extension Meter {
