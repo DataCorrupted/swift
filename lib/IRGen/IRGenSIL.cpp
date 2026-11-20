@@ -3753,16 +3753,10 @@ Callee LoweredValue::getCallee(IRGenFunction &IGF,
       selfValue = getObjCClassForValue(IGF, selfValue, metatype);
     }
 
-    if (auto *direct = getObjCDirectInitCallee(IGF.IGM, objcMethod)) {
-      auto sig = IGF.IGM.getSignature(
-          calleeInfo.OrigFnType, FunctionPointerKind(calleeInfo.OrigFnType),
-          /*forStaticCall=*/true);
-      return getObjCDirectMethodCallee(
-          std::move(calleeInfo),
-          FunctionPointer::forDirect(FunctionPointer::Kind::Function, direct,
-                                     /*secondaryValue=*/nullptr, sig),
-          selfValue);
-    }
+    if (auto direct = getObjCDirectInitCallee(IGF.IGM, objcMethod,
+                                              calleeInfo.OrigFnType))
+      return getObjCDirectMethodCallee(std::move(calleeInfo), *direct,
+                                       selfValue);
 
     return getObjCMethodCallee(IGF, objcMethod, selfValue,
                                std::move(calleeInfo));

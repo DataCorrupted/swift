@@ -893,21 +893,22 @@ Callee irgen::getObjCDirectMethodCallee(CalleeInfo &&info, const FunctionPointer
 /// direct designated initializer, or sends the message if 'self' is an instance
 /// of a subclass that overrides the initializer, e.g. a Swift subclass, so that
 /// the override runs. As in ObjC, it calls \p direct on an instance of exactly
-/// \p classDecl, or of a subclass without an override.
+/// \p classDecl, or of a subclass without an override. \p sig is the signature
+/// of a static call.
 static llvm::Function *getObjCDirectDesignatedInitDispatch(
     IRGenModule &IGM, const clang::ObjCMethodDecl *method, ClassDecl *classDecl,
-    llvm::Function *direct) {
+    llvm::Function *direct, const Signature &sig) {
   llvm::SmallString<128> name(direct->getName());
   name += "_dispatch";
   if (auto *existing = IGM.Module.getFunction(name))
     return existing;
 
   auto &ctx = IGM.getLLVMContext();
-  auto *fnType = direct->getFunctionType();
-  auto attrs = direct->getAttributes().removeFnAttributes(ctx);
+  auto *fnType = sig.getType();
+  auto attrs = sig.getAttributes().removeFnAttributes(ctx);
   auto *fn = llvm::Function::Create(fnType, llvm::Function::InternalLinkage,
                                     name, &IGM.Module);
-  fn->setCallingConv(direct->getCallingConv());
+  fn->setCallingConv(sig.getCallingConv());
   fn->setAttributes(attrs);
   llvm::AttrBuilder fnAttrs(ctx);
   IGM.constructInitialFnAttributes(fnAttrs);
@@ -955,7 +956,7 @@ static llvm::Function *getObjCDirectDesignatedInitDispatch(
                            messageBB);
 
   auto emitReturn = [&](llvm::CallInst *call) {
-    call->setCallingConv(direct->getCallingConv());
+    call->setCallingConv(sig.getCallingConv());
     if (fnType->getReturnType()->isVoidTy())
       IGF.Builder.CreateRetVoid();
     else
@@ -988,19 +989,20 @@ static llvm::Function *getObjCDirectDesignatedInitDispatch(
   return fn;
 }
 
-llvm::Function *irgen::getObjCDirectInitCallee(IRGenModule &IGM,
-                                               const ObjCMethod &method) {
+std::optional<FunctionPointer>
+irgen::getObjCDirectInitCallee(IRGenModule &IGM, const ObjCMethod &method,
+                               CanSILFunctionType fnType) {
   // SILGen sends the message for a 'self.init' to an imported direct
   // initializer, which no method list answers. Call Clang's symbol for it
   // instead, in either ABI: without the precondition-thunk ABI, it's the hidden
   // '\01-[C sel]', which links only in the image that defines it.
   auto *ctor = dyn_cast<ConstructorDecl>(method.getMethod().getDecl());
   if (!ctor || method.getMessageKind() != ObjCMessageKind::Normal)
-    return nullptr;
+    return std::nullopt;
   auto *clangMethod =
       dyn_cast_or_null<clang::ObjCMethodDecl>(ctor->getClangDecl());
   if (!clangMethod || !clangMethod->isDirectMethod())
-    return nullptr;
+    return std::nullopt;
 
   // A designated one is called directly unless a subclass overrides it. The
   // others are always called directly: a convenience one delegates on through
@@ -1012,18 +1014,25 @@ llvm::Function *irgen::getObjCDirectInitCallee(IRGenModule &IGM,
          declared->getOverriddenDecl())
     declared = declared->getOverriddenDecl();
   if (declared->isImplicit())
-    return nullptr;
+    return std::nullopt;
 
   llvm::Function *callee = clang::CodeGen::getObjCDirectMethodCallee(
       IGM.getClangCGM(), clangMethod, clangMethod->getClassInterface(),
       /*ReceiverCanBeNull=*/true, /*ClassObjectCanBeUnrealized=*/false);
-  if (!declared->isDesignatedInit())
-    return callee;
-  auto *classDecl = declared->getDeclContext()->getSelfClassDecl();
-  if (!classDecl || callee->arg_empty() || callee->hasStructRetAttr())
-    return nullptr;
-  return getObjCDirectDesignatedInitDispatch(IGM, clangMethod, classDecl,
-                                             callee);
+  // Without the precondition-thunk ABI, Clang declares the callee with no
+  // attributes, for example no 'signext' on a 'signed char' parameter. The
+  // signature of the static call has them.
+  auto sig = IGM.getSignature(fnType, FunctionPointerKind(fnType),
+                              /*forStaticCall=*/true);
+  if (declared->isDesignatedInit()) {
+    auto *classDecl = declared->getDeclContext()->getSelfClassDecl();
+    assert(classDecl && sig.getType()->getNumParams() != 0 &&
+           "an initializer takes 'self'");
+    callee = getObjCDirectDesignatedInitDispatch(IGM, clangMethod, classDecl,
+                                                 callee, sig);
+  }
+  return FunctionPointer::forDirect(FunctionPointer::Kind::Function, callee,
+                                    /*secondaryValue=*/nullptr, sig);
 }
 
 /// Call [self allocWithZone: nil].

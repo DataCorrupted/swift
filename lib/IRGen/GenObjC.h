@@ -94,9 +94,11 @@ namespace irgen {
                                    llvm::Value *selfValue);
 
   /// Returns the function to call instead of sending \p method, a message to
-  /// an imported direct initializer, otherwise null, to send the message.
-  llvm::Function *getObjCDirectInitCallee(IRGenModule &IGM,
-                                          const ObjCMethod &method);
+  /// an imported direct initializer, with the signature of a static call of
+  /// \p fnType, otherwise none, to send the message.
+  std::optional<FunctionPointer>
+  getObjCDirectInitCallee(IRGenModule &IGM, const ObjCMethod &method,
+                          CanSILFunctionType fnType);
 
   /// Emit a partial application of an Objective-C method to its 'self'
   /// argument.

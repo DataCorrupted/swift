@@ -1,4 +1,5 @@
 // REQUIRES: objc_interop
+// REQUIRES: OS=macosx
 // REQUIRES: swift_feature_ObjCDirect
 
 // RUN: %empty-directory(%t)
@@ -17,6 +18,13 @@
 // RUN:   | %FileCheck %s --check-prefix=IR
 // RUN: %target-swift-emit-ir -import-objc-header %t/Codec.h \
 // RUN:   %t/imported.swift | %FileCheck %s --check-prefix=IR-OLDABI
+
+// MARK: Arguments narrower than 32 bits
+// Without the flag, Clang declares '\01-[C sel]' with no attributes, but an
+// arm64 caller must extend a 'signed char' or a 'BOOL' argument.
+// RUN: %target-swift-emit-ir -target arm64-apple-macosx13.0 \
+// RUN:   -import-objc-header %t/Codec.h %t/imported.swift \
+// RUN:   | %FileCheck %s --check-prefix=NARROW
 
 //--- Codec.h
 
@@ -47,6 +55,11 @@
 
 @interface OGauge : NSObject
 @property (direct) NSInteger level;
+@end
+
+@interface OTiny : NSObject
+- (instancetype)initWithTiny:(int8_t)tiny flag:(BOOL)flag
+    __attribute__((objc_direct));
 @end
 
 //--- imported.swift
@@ -151,3 +164,19 @@ extension OConv {
 // IMPORTED: keypath ${{.*}}, (objc "level"; root $OGauge;
 // IMPORTED: } // end sil function
 func gaugeLevel() -> AnyKeyPath { \OGauge.level }
+
+// MARK: Arguments narrower than 32 bits
+
+extension OTiny {
+  convenience init(raw: Int) {
+    self.init(tiny: Int8(truncatingIfNeeded: raw), flag: raw < 0)
+  }
+}
+
+// The dispatch function and its two calls extend the arguments.
+// NARROW-LABEL: define internal ptr @"\01-[OTiny initWithTiny:flag:]_dispatch"(
+// NARROW-SAME: ptr [[SELF:%[0-9]+]], i8 signext [[TINY:%[0-9]+]], i1 zeroext [[FLAG:%[0-9]+]])
+// NARROW: exact:
+// NARROW-NEXT: call ptr @"\01-[OTiny initWithTiny:flag:]"(ptr [[SELF]], i8 signext [[TINY]], i1 zeroext [[FLAG]])
+// NARROW: message:
+// NARROW-NEXT: call ptr @objc_msgSend(ptr [[SELF]], ptr {{%[0-9]+}}, i8 signext [[TINY]], i1 zeroext [[FLAG]])
