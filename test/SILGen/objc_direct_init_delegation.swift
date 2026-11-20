@@ -13,18 +13,13 @@
 
 // IRGen calls Clang's symbol for each one: with the feature, the precondition
 // thunk, and without it, the hidden '\01-[C sel]'.
-// RUN: %target-swift-emit-ir -enable-experimental-feature ObjCDirect \
+// RUN: %target-swift-emit-ir -target arm64-apple-macosx13.0 \
+// RUN:   -enable-experimental-feature ObjCDirect \
 // RUN:   -import-objc-header %t/Codec.h %t/imported.swift \
 // RUN:   | %FileCheck %s --check-prefix=IR
-// RUN: %target-swift-emit-ir -import-objc-header %t/Codec.h \
-// RUN:   %t/imported.swift | %FileCheck %s --check-prefix=IR-OLDABI
-
-// MARK: Arguments narrower than 32 bits
-// Without the flag, Clang declares '\01-[C sel]' with no attributes, but an
-// arm64 caller must extend a 'signed char' or a 'BOOL' argument.
 // RUN: %target-swift-emit-ir -target arm64-apple-macosx13.0 \
 // RUN:   -import-objc-header %t/Codec.h %t/imported.swift \
-// RUN:   | %FileCheck %s --check-prefix=NARROW
+// RUN:   | %FileCheck %s --check-prefixes=IR-OLDABI,NARROW
 
 //--- Codec.h
 
@@ -170,6 +165,11 @@ extension OTiny {
     self.init(tiny: Int8(truncatingIfNeeded: raw), flag: raw < 0)
   }
 }
+
+// An arm64 caller must extend a 'signed char' or a 'BOOL' argument. Without
+// the flag, Clang declares '\01-[C sel]' with no attributes.
+// IR-LABEL: define internal ptr @"-[OTiny initWithTiny:flag:]D_thunk_dispatch"(
+// IR-SAME: ptr {{%[0-9]+}}, i8 signext {{%[0-9]+}}, i1 zeroext {{%[0-9]+}})
 
 // The dispatch function and its two calls extend the arguments.
 // NARROW-LABEL: define internal ptr @"\01-[OTiny initWithTiny:flag:]_dispatch"(
