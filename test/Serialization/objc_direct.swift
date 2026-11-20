@@ -39,6 +39,15 @@
 // RUN:   -verify-additional-prefix direct- -verify-additional-prefix testable- \
 // RUN:   -enable-experimental-feature ObjCDirect %t/Client.swift
 
+/// A hidden direct member doesn't hide a clash with a member above it.
+// RUN: %target-swift-frontend -emit-module -o %t/LayerBase.swiftmodule \
+// RUN:   -module-name LayerBase %t/LayerBase.swift
+// RUN: %target-swift-frontend -emit-module -o %t/LayerLib.swiftmodule \
+// RUN:   -module-name LayerLib -enable-experimental-feature ObjCDirect \
+// RUN:   -I %t %t/LayerLib.swift
+// RUN: %target-swift-frontend -typecheck -verify -I %t \
+// RUN:   -enable-experimental-feature ObjCDirect %t/LayerClient.swift
+
 //--- DirectLib.swift
 
 import Foundation
@@ -67,6 +76,12 @@ import Foundation
   @objc func hiddenObjC() {}
   @objcDirect final func hiddenDirect() {}
   @objc private func secretObjC() {}
+}
+
+// A client subclass reuses these selectors.
+@objc open class Parent: NSObject {
+  @objc func hiddenObjC() {}
+  @objcDirect final func hiddenDirect() {}
 }
 
 // A client without the feature takes this selector.
@@ -117,6 +132,18 @@ extension Shared {
   @objcDirect func secretObjC() {}
 }
 
+// The same holds in a subclass.
+class Child: Parent {
+  @objc(hiddenDirect) func plain() {}
+  // expected-plain-error@-1 {{method 'plain()' with Objective-C selector 'hiddenDirect' conflicts with method 'hiddenDirect()' from superclass 'Parent' with the same Objective-C selector}}
+  // expected-plain-note@DirectLib.Parent.hiddenDirect:2 {{method 'hiddenDirect()' declared here}}
+  // expected-testable-error@-3 {{method 'plain()' with Objective-C selector 'hiddenDirect' conflicts with method 'hiddenDirect()' from superclass 'Parent' with the same Objective-C selector}}
+  // expected-testable-note@DirectLib.Parent.hiddenDirect:2 {{method 'hiddenDirect()' declared here}}
+  @objc(hiddenObjC) @objcDirect func direct() {}
+  // expected-testable-error@-1 {{method 'direct()' with Objective-C selector 'hiddenObjC' conflicts with method 'hiddenObjC()' from superclass 'Parent' with the same Objective-C selector}}
+  // expected-testable-note@DirectLib.Parent.hiddenObjC:2 {{method 'hiddenObjC()' declared here}}
+}
+
 //--- NoFeatureClient.swift
 
 import Foundation
@@ -157,4 +184,35 @@ func runtimeUses(_ c: DirectCounter) {
   // expected-error@-1 {{passing reference to direct property 'count' to key-value coding API 'init(keyPath:ascending:)' always traps at runtime}}
   _ = c.observe(\.count) { _, _ in }
   // expected-error@-1 {{passing reference to direct property 'count' to KVO method 'observe(_:options:changeHandler:)' always traps at runtime}}
+}
+
+//--- LayerBase.swift
+
+import Foundation
+
+open class LayerBase: NSObject {
+  @objc func layout() {}
+  public override init() {}
+}
+
+//--- LayerLib.swift
+
+import Foundation
+import LayerBase
+
+open class Layer: LayerBase {
+  // No error: LayerBase's 'layout()' is hidden here, and this one is direct.
+  @objcDirect func layout() {}
+}
+
+//--- LayerClient.swift
+
+import Foundation
+import LayerLib
+
+// Layer's hidden 'layout()' is direct, so the clash is with LayerBase's.
+class Sublayer: Layer {
+  @objc func layout() {}
+  // expected-error@-1 {{method 'layout()' with Objective-C selector 'layout' conflicts with method 'layout()' from superclass 'LayerBase' with the same Objective-C selector}}
+  // expected-note@LayerBase.LayerBase.layout:2 {{method 'layout()' declared here}}
 }

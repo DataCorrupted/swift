@@ -2666,17 +2666,41 @@ namespace {
   };
 } // end anonymous namespace
 
+/// Returns true if \p decl is written '@objcDirect', even if a check rejected
+/// the attribute, otherwise false.
+static bool isWrittenObjCDirect(const ValueDecl *decl) {
+  if (auto *accessor = dyn_cast<AccessorDecl>(decl))
+    decl = accessor->getStorage();
+  return decl->getAttrs().hasAttribute<ObjCDirectAttr>(/*AllowInvalid=*/true);
+}
+
+/// Returns true if \p other is another module's member that \p sf can't
+/// access, and \p other or the member that it clashes with is direct,
+/// otherwise false. Such a member, for example an internal one in a binary
+/// module, clashes only through the method list, which has no entry for a
+/// direct member.
+static bool isHiddenDirectClash(const AbstractFunctionDecl *other,
+                                bool clashesWithDirect, const SourceFile &sf) {
+  return other->getModuleContext() != sf.getParentModule() &&
+         !other->isAccessibleFrom(&sf) &&
+         (clashesWithDirect || other->isObjCDirect());
+}
+
 /// Lookup for an Objective-C method with the given selector in the
 /// given class or any of its superclasses. We intentionally don't respect
-/// access control, since everything is visible to the Objective-C runtime.
+/// access control, since everything is visible to the Objective-C runtime,
+/// except a direct member (see isHiddenDirectClash()).
 static AbstractFunctionDecl *
 lookupOverriddenObjCMethod(ClassDecl *classDecl, AbstractFunctionDecl *method,
-                          bool inheritingInits = true) {
+                          const SourceFile &sf, bool inheritingInits = true) {
   assert(classDecl);
 
   // Look for an Objective-C method in this class.
   auto methods = classDecl->lookupDirect(method->getObjCSelector(),
                                          method->isObjCInstanceMethod());
+  llvm::erase_if(methods, [&](AbstractFunctionDecl *afd) {
+    return isHiddenDirectClash(afd, isWrittenObjCDirect(method), sf);
+  });
   if (!methods.empty()) {
     // If we aren't inheriting initializers, remove any initializers from the
     // list.
@@ -2702,7 +2726,7 @@ lookupOverriddenObjCMethod(ClassDecl *classDecl, AbstractFunctionDecl *method,
   if (isa<ConstructorDecl>(method) && !inheritingInits)
     return nullptr;
 
-  return lookupOverriddenObjCMethod(classDecl->getSuperclassDecl(), method,
+  return lookupOverriddenObjCMethod(classDecl->getSuperclassDecl(), method, sf,
                                    inheritingInits);
 }
 
@@ -2721,7 +2745,8 @@ bool swift::diagnoseUnintendedObjCMethodOverrides(SourceFile &sf) {
   // For each Objective-C method declared in this file, check whether
   // it overrides something in one of its superclasses. We
   // intentionally don't respect access control here, since everything
-  // is visible to the Objective-C runtime.
+  // is visible to the Objective-C runtime, except a direct member (see
+  // isHiddenDirectClash()).
   bool diagnosedAny = false;
   for (auto method : methods) {
     // If the method has an @objc override, we don't need to do any
@@ -2763,7 +2788,7 @@ bool swift::diagnoseUnintendedObjCMethodOverrides(SourceFile &sf) {
     // purposes, but a subclass already depends on its superclasses and any
     // extensions for many other reasons.
     auto *overriddenMethod =
-        lookupOverriddenObjCMethod(classDecl->getSuperclassDecl(), method);
+        lookupOverriddenObjCMethod(classDecl->getSuperclassDecl(), method, sf);
     if (!overriddenMethod)
       continue;
 
@@ -2819,14 +2844,6 @@ static bool hasCustomObjCName(Decl *D) {
   return false;
 }
 
-/// Returns true if \p decl is written '@objcDirect', even if a check rejected
-/// the attribute, otherwise false.
-static bool isWrittenObjCDirect(const ValueDecl *decl) {
-  if (auto *accessor = dyn_cast<AccessorDecl>(decl))
-    decl = accessor->getStorage();
-  return decl->getAttrs().hasAttribute<ObjCDirectAttr>(/*AllowInvalid=*/true);
-}
-
 /// Returns true if \p decl is a protocol requirement, or the importer's copy
 /// of one in a class that adopts the protocol, otherwise false.
 static bool isObjCProtocolRequirement(const Decl *decl) {
@@ -2879,20 +2896,16 @@ getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict,
     return false;
   });
 
-  // Another module's member that this file can't see, e.g. an internal one in
-  // a binary module, clashes only through the method list: not if it's direct,
-  // and not with a direct member. The '@objcDirect' check reports a direct
-  // member's clash with a protocol requirement instead.
+  // A hidden member clashes with all of this module's members here. The
+  // '@objcDirect' check reports a direct member's clash with a protocol
+  // requirement instead.
   auto *module = sf.getParentModule();
   bool allDirect = llvm::all_of(methods, [&](AbstractFunctionDecl *afd) {
     return afd->getModuleContext() != module || isWrittenObjCDirect(afd);
   });
   llvm::erase_if(methods, [&](AbstractFunctionDecl *afd) {
-    bool isHidden =
-        afd->getModuleContext() != module && !afd->isAccessibleFrom(&sf);
-    if (isHidden && afd->isObjCDirect())
-      return true;
-    return allDirect && (isHidden || isObjCProtocolRequirement(afd));
+    return isHiddenDirectClash(afd, allDirect, sf) ||
+           (allDirect && isObjCProtocolRequirement(afd));
   });
 
   // Sort the conflicting methods from the "strongest" claim to the "weakest".
