@@ -93,9 +93,9 @@ namespace irgen {
   Callee getObjCDirectMethodCallee(CalleeInfo &&info, const FunctionPointer &fn,
                                    llvm::Value *selfValue);
 
-  /// Returns the function to call instead of sending \p method, a message to
-  /// an imported direct initializer, with the signature of a static call of
-  /// \p fnType, otherwise none, to send the message.
+  /// Returns the function to call, with the signature of a static call of
+  /// \p fnType, instead of sending \p method, a message to an imported direct
+  /// initializer. Returns none to send the message.
   std::optional<FunctionPointer>
   getObjCDirectInitCallee(IRGenModule &IGM, const ObjCMethod &method,
                           CanSILFunctionType fnType);

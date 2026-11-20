@@ -2896,9 +2896,9 @@ getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict,
     return false;
   });
 
-  // A hidden member clashes with all of this module's members here. The
-  // '@objcDirect' check reports a direct member's clash with a protocol
-  // requirement instead.
+  // Here a hidden member clashes with each member of this module in the set,
+  // so it is skipped only if all of them are direct. The '@objcDirect' check
+  // reports a direct member's clash with a protocol requirement instead.
   auto *module = sf.getParentModule();
   bool allDirect = llvm::all_of(methods, [&](AbstractFunctionDecl *afd) {
     return afd->getModuleContext() != module || isWrittenObjCDirect(afd);
