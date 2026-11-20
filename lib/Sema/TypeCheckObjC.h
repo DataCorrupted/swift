@@ -232,6 +232,25 @@ bool isObjCDirectByMembersBlock(const ValueDecl *decl);
 void diagnoseObjCDirectDesignatedInitAncestor(const ClassDecl *classDecl,
                                               const Decl *where);
 
+/// A rule that rules out '@objcDirect' on a declaration.
+enum class ObjCDirectRejection {
+  InitializerOrDeinitializer,
+  Accessor,
+  ProtocolMember,
+  NotAtFileScope,
+  ClassNotObjC,
+  AccessLevel,
+  Dynamic,
+  IBAction,
+  IBOutlet,
+  Override,
+};
+
+/// Returns the first rule that rules out '@objcDirect' on \p VD, if a rule
+/// does, otherwise none. The rules are the cheap tests of the attribute
+/// checker, which also runs semantic tests, e.g. for an overridden member.
+std::optional<ObjCDirectRejection> getObjCDirectRejection(const ValueDecl *VD);
+
 /// Returns true if '@objcDirect' can go on \p VD: a method, property or
 /// subscript of a non-generic class exposed to Objective-C, visible to the
 /// whole module, without an attribute that rules it out, e.g. 'dynamic' or

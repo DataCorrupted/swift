@@ -2964,36 +2964,47 @@ getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict,
   return methods;
 }
 
+std::optional<ObjCDirectRejection>
+swift::getObjCDirectRejection(const ValueDecl *VD) {
+  if (isa<ConstructorDecl>(VD) || isa<DestructorDecl>(VD))
+    return ObjCDirectRejection::InitializerOrDeinitializer;
+  if (isa<AccessorDecl>(VD))
+    return ObjCDirectRejection::Accessor;
+  if (isa<ProtocolDecl>(VD->getDeclContext()))
+    return ObjCDirectRejection::ProtocolMember;
+  // A class declared in ObjC is at file scope, also when Swift imports it as a
+  // nested type.
+  auto *classDecl = VD->getDeclContext()->getSelfClassDecl();
+  if (!classDecl || (!classDecl->hasClangNode() &&
+                     !classDecl->getDeclContext()->isModuleScopeContext()))
+    return ObjCDirectRejection::NotAtFileScope;
+  if (classDecl->isGenericContext() || !classDecl->isObjC())
+    return ObjCDirectRejection::ClassNotObjC;
+  auto scope = VD->getFormalAccessScope();
+  if (scope.isPrivate() || scope.isFileScope())
+    return ObjCDirectRejection::AccessLevel;
+  auto &attrs = VD->getAttrs();
+  if (attrs.hasAttribute<DynamicAttr>() || attrs.hasAttribute<NSManagedAttr>())
+    return ObjCDirectRejection::Dynamic;
+  if (attrs.hasAttribute<IBActionAttr>() ||
+      attrs.hasAttribute<IBSegueActionAttr>())
+    return ObjCDirectRejection::IBAction;
+  if (attrs.hasAttribute<IBOutletAttr>() ||
+      attrs.hasAttribute<IBInspectableAttr>() ||
+      attrs.hasAttribute<GKInspectableAttr>())
+    return ObjCDirectRejection::IBOutlet;
+  if (attrs.hasAttribute<OverrideAttr>())
+    return ObjCDirectRejection::Override;
+  return std::nullopt;
+}
+
 bool swift::isObjCDirectApplicable(const ValueDecl *VD) {
   // Without the feature, the attribute checker rejects the attribute, but the
   // inference of '@objc' and 'final' can run first.
   if (VD->getDeclContext()->getParentSourceFile() &&
       !VD->getASTContext().LangOpts.hasFeature(Feature::ObjCDirect))
     return false;
-  if (isa<ConstructorDecl>(VD) || isa<DestructorDecl>(VD) ||
-      isa<AccessorDecl>(VD) || isa<ProtocolDecl>(VD->getDeclContext()))
-    return false;
-  auto *classDecl = VD->getDeclContext()->getSelfClassDecl();
-  if (!classDecl ||
-      (!classDecl->hasClangNode() &&
-       !classDecl->getDeclContext()->isModuleScopeContext()) ||
-      classDecl->isGenericContext() || !classDecl->isObjC())
-    return false;
-  auto scope = VD->getFormalAccessScope();
-  if (scope.isPrivate() || scope.isFileScope())
-    return false;
-  // The attribute checker's rejections that are cheap to repeat.
-  auto &attrs = VD->getAttrs();
-  if (attrs.hasAttribute<DynamicAttr>() ||
-      attrs.hasAttribute<NSManagedAttr>() ||
-      attrs.hasAttribute<OverrideAttr>() ||
-      attrs.hasAttribute<IBActionAttr>() ||
-      attrs.hasAttribute<IBSegueActionAttr>() ||
-      attrs.hasAttribute<IBOutletAttr>() ||
-      attrs.hasAttribute<IBInspectableAttr>() ||
-      attrs.hasAttribute<GKInspectableAttr>())
-    return false;
-  return true;
+  return !getObjCDirectRejection(VD);
 }
 
 bool swift::canKeyValueCodingReachStorage(const VarDecl *var,

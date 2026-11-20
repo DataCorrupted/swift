@@ -1995,6 +1995,7 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
   // DeclAttr.def restricts the attribute to declarations that can be members
   // of an Objective-C class, so this cast cannot fail.
   auto *VD = cast<ValueDecl>(D);
+  auto rejection = getObjCDirectRejection(VD);
 
   // Disallow on 'deinit', and on an initializer: Objective-C code can run a
   // direct initializer on an instance of a subclass, which skips the
@@ -2024,13 +2025,13 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
 
   // The attribute goes on the storage and covers both accessors. Directness
   // per accessor is possible, but it's more work for few uses.
-  if (auto *accessor = dyn_cast<AccessorDecl>(VD)) {
+  if (rejection == ObjCDirectRejection::Accessor) {
     diagnoseAndRemoveAttr(attr, diag::objc_direct_on_accessor,
-                          accessor->getStorage());
+                          cast<AccessorDecl>(VD)->getStorage());
     return;
   }
 
-  if (isa<ProtocolDecl>(VD->getDeclContext())) {
+  if (rejection == ObjCDirectRejection::ProtocolMember) {
     diagnoseAndRemoveAttr(attr, diag::objc_direct_in_protocol);
     return;
   }
@@ -2045,13 +2046,10 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
     return;
 
   // The direct symbol names the class by its printed @interface name, so the
-  // class has to be declared at file scope. A class declared in ObjC always
-  // is, even when Swift imports it as a nested type.
+  // class has to be declared at file scope.
   // TODO: We could allow members of nested classes too, but that needs more
   // type checking than it's worth.
-  auto *classDecl = VD->getDeclContext()->getSelfClassDecl();
-  if (!classDecl || (!classDecl->hasClangNode() &&
-                     !classDecl->getDeclContext()->isModuleScopeContext())) {
+  if (rejection == ObjCDirectRejection::NotAtFileScope) {
     diagnoseAndRemoveAttr(attr, diag::objc_direct_not_in_class);
     return;
   }
@@ -2060,14 +2058,14 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
   // only its members have a name a caller could link against. That rules out a
   // generic class, one with generic ancestry, and a Swift class that does not
   // derive from an Objective-C one.
-  if (classDecl->isGenericContext() || !classDecl->isObjC()) {
+  auto *classDecl = VD->getDeclContext()->getSelfClassDecl();
+  if (rejection == ObjCDirectRejection::ClassNotObjC) {
     diagnoseAndRemoveAttr(attr, diag::objc_direct_class_not_objc, classDecl);
     return;
   }
 
   // The header declares only what the whole module can see.
-  auto scope = VD->getFormalAccessScope();
-  if (scope.isPrivate() || scope.isFileScope()) {
+  if (rejection == ObjCDirectRejection::AccessLevel) {
     diagnoseAndRemoveAttr(attr, diag::objc_direct_access_level, VD);
     return;
   }
@@ -2081,17 +2079,14 @@ void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
 
   // An action is wired up by selector from a nib or storyboard, which is not
   // visible to the compiler at all, so this has to be rejected outright.
-  if (D->getAttrs().hasAttribute<IBActionAttr>() ||
-      D->getAttrs().hasAttribute<IBSegueActionAttr>()) {
+  if (rejection == ObjCDirectRejection::IBAction) {
     diagnoseAndRemoveAttr(attr, diag::objc_direct_ibaction);
     return;
   }
 
   // An outlet or inspectable is set by key from a nib, storyboard or
   // editor, through key-value coding, which the compiler never sees.
-  if (D->getAttrs().hasAttribute<IBOutletAttr>() ||
-      D->getAttrs().hasAttribute<IBInspectableAttr>() ||
-      D->getAttrs().hasAttribute<GKInspectableAttr>()) {
+  if (rejection == ObjCDirectRejection::IBOutlet) {
     diagnoseAndRemoveAttr(attr, diag::objc_direct_iboutlet);
     return;
   }
