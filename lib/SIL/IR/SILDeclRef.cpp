@@ -538,6 +538,14 @@ static LinkageLimit getLinkageLimit(SILDeclRef constant) {
     return Limit::AlwaysEmitIntoClient;
 
   if (auto *fn = dyn_cast<AbstractFunctionDecl>(d)) {
+    // A direct symbol is exported only for a public access scope, or for any
+    // scope under -enable-testing. Dead-code elimination removes the others.
+    if (constant.isObjCDirect())
+      return fn->getFormalAccessScope().isPublic() ||
+                     fn->getModuleContext()->isTestingEnabled()
+                 ? Limit::None
+                 : Limit::NeverPublic;
+
     // Native-to-foreign thunks for top-level decls are created on-demand,
     // unless they are marked @_cdecl, in which case they expose a dedicated
     // entry-point with the visibility of the function.
@@ -545,17 +553,6 @@ static LinkageLimit getLinkageLimit(SILDeclRef constant) {
     // Native-to-foreign thunks for methods are always just private, since
     // they're anchored by Objective-C metadata.
     auto &attrs = fn->getAttrs();
-    // A direct method's thunk is its direct symbol, which no method list
-    // refers to. ObjC code in another binary can call only a member with a
-    // public access scope, e.g. not a 'package' or '@usableFromInline' member.
-    // With -enable-testing, a test bundle can also call an internal member.
-    // Other direct symbols are hidden, so that dead-code elimination can
-    // remove them.
-    if (constant.isNativeToForeignThunk() && fn->isObjCDirect())
-      return fn->getFormalAccessScope().isPublic() ||
-                     fn->getModuleContext()->isTestingEnabled()
-                 ? Limit::None
-                 : Limit::NeverPublic;
     if (constant.isNativeToForeignThunk() &&
         !(attrs.hasAttribute<CDeclAttr>() && !fn->hasOnlyCEntryPoint())) {
       auto isTopLevel = fn->getDeclContext()->isModuleScopeContext();

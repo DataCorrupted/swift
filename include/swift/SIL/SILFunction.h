@@ -1561,7 +1561,6 @@ public:
   /// Different from Sema where we test the presence of the attribute,
   /// for SIL function, only the ObjC entry point is considered direct.
   AbstractFunctionDecl *getObjCDirectDecl() const {
-  /// The native entry point, witness thunks are not considered.
     if (getRepresentation() != SILFunctionTypeRepresentation::ObjCMethod)
       return nullptr;
     auto *AFD = getDeclRef().getAbstractFunctionDecl();
@@ -1571,7 +1570,7 @@ public:
   }
 
   /// True if this function is the Objective-C entry point of an @objcDirect
-  /// member. 
+  /// member.
   bool isObjCDirect() const { return getObjCDirectDecl() != nullptr; }
 
   /// Return whether this function has attribute @used on it

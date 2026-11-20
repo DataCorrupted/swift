@@ -2203,7 +2203,7 @@ namespace {
     /// Properties need to be collected in the properties list.
     void visitProperty(VarDecl *var) {
       if (requiresObjCPropertyDescriptor(IGM, var)) {
-        // An @objcDirect property needs no property descriptor nor selectors.
+        // An @objcDirect property needs no property descriptor or selectors.
         if (var->isObjCDirect())
           return;
 

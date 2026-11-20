@@ -255,7 +255,7 @@ void SILFunctionBuilder::addFunctionAttributes(
 
   // Only the ObjC entry thunk may be referenced by ObjC code, which the Swift
   // compiler can't see.
-  if (decl->isObjCDirect() && constant.isForeign)
+  if (constant.isObjCDirect())
     F->setHasCReferences(true);
 
   // Add section for anything that was originally a function.
