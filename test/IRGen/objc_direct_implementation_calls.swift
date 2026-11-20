@@ -1,10 +1,10 @@
 // REQUIRES: objc_interop
 // REQUIRES: swift_feature_ObjCDirect
 // REQUIRES: swift_feature_ObjCImplementation
+// REQUIRES: concurrency
 
-// Swift calls a direct member it implements with '@objc @implementation'
-// through its native entry point. The header's symbol, e.g. '-[Calc triple]',
-// is never defined: Swift names the definition '-[Calc triple]D'.
+// Swift calls a direct member that it implements with '@objc @implementation'
+// through its native entry point. The definition is '-[Calc triple]D'.
 
 // RUN: %empty-directory(%t)
 // RUN: split-file %s %t
@@ -12,15 +12,19 @@
 // RUN:   -import-objc-header %t/Calc.h \
 // RUN:   -enable-experimental-feature ObjCDirect \
 // RUN:   -enable-experimental-feature ObjCImplementation \
-// RUN:   -target %target-stable-abi-triple %t/impl.swift -o %t/out.ll
+// RUN:   -target %target-swift-5.1-abi-triple -emit-objc-header-path %t/M-Swift.h \
+// RUN:   %t/impl.swift -o %t/out.ll
 // RUN: %FileCheck %s < %t/out.ll
 // RUN: %FileCheck %s --check-prefix=ABSENT < %t/out.ll
+// RUN: %FileCheck %s --check-prefix=DOC < %t/out.ll
+// RUN: %FileCheck %s --check-prefix=SHELF < %t/out.ll
+// RUN: %FileCheck %s --check-prefix=DOC-HEADER < %t/M-Swift.h
 
 // RUN: %target-swift-frontend -emit-silgen -module-name M \
 // RUN:   -import-objc-header %t/Calc.h \
 // RUN:   -enable-experimental-feature ObjCDirect \
 // RUN:   -enable-experimental-feature ObjCImplementation \
-// RUN:   -target %target-stable-abi-triple \
+// RUN:   -target %target-swift-5.1-abi-triple \
 // RUN:   -primary-file %t/header.swift %t/impl.swift \
 // RUN:   | %FileCheck %s --check-prefix=HEADER
 
@@ -53,6 +57,18 @@ typedef struct { long a, b, c; } Triple;
 
 @interface Calc (Marked) <Marker>
 - (long)marked __attribute__((objc_direct));
+@end
+
+@interface Doc : NSObject
+- (long)pageCount __attribute__((objc_direct, visibility("default")));
+@property (direct, getter=isDirty) BOOL dirty;
+- (void)loadWithCompletionHandler:(void (^)(NSInteger))handler
+    __attribute__((objc_direct));
+@end
+
+@interface Shelf : NSObject
+- (NSInteger)objectAtIndexedSubscript:(NSInteger)i __attribute__((objc_direct));
+- (void)setObject:(NSInteger)obj atIndexedSubscript:(NSInteger)i;
 @end
 
 NS_ASSUME_NONNULL_END
@@ -117,56 +133,7 @@ class SubCalc: Calc {
 // CHECK: call {{.*}}@"$sSo4CalcC1ME5countSivg"(
 func viaKeyPath(_ c: Calc) -> Int { c[keyPath: \Calc.count] }
 
-//--- header.swift
-
-import Foundation
-
-// These still call through the header. 'name()' returns 'String!' in Swift.
-// HEADER-LABEL: sil hidden [ossa] @$s1M8mismatchySSSo4CalcCF :
-// HEADER: function_ref @$sSo4CalcC4nameSSyFTo :
-func mismatch(_ c: Calc) -> String { c.name() }
-
-// Code that may be inlined into another module can't see the implementation.
-// HEADER-LABEL: sil [serialized] [ossa] @$s1M7inlinedSiyF :
-// HEADER: function_ref @$sSo4CalcC4makeSiyFZTo :
-@inlinable public func inlined() -> Int { Calc.make() }
-
-// So does a call whose block parameter differs from the header's in
-// '@Sendable'.
-// HEADER-LABEL: sil hidden [ossa] @$s1M8viaBlockyySo4CalcCF :
-// HEADER: function_ref @$sSo4CalcC3runyyyycFTo :
-func viaBlock(_ c: Calc) { c.run {} }
-
 // MARK: - Visibility, renamed getters, helpers and 'await'
-
-// REQUIRES: concurrency
-// RUN: %target-swift-frontend -emit-ir -module-name M \
-// RUN:   -import-objc-header %t/Doc.h \
-// RUN:   -enable-experimental-feature ObjCDirect \
-// RUN:   -enable-experimental-feature ObjCImplementation \
-// RUN:   -target %target-swift-5.1-abi-triple \
-// RUN:   -emit-objc-header-path %t/M-Swift.h %t/doc.swift -o %t/doc.ll
-// RUN: %FileCheck %s --check-prefix=DOC < %t/doc.ll
-// RUN: %FileCheck %s --check-prefix=DOC-HEADER < %t/M-Swift.h
-
-//--- Doc.h
-
-#import <Foundation/Foundation.h>
-
-NS_ASSUME_NONNULL_BEGIN
-
-@interface Doc : NSObject
-- (long)pageCount __attribute__((objc_direct, visibility("default")));
-@property (direct, getter=isDirty) BOOL dirty;
-- (void)loadWithCompletionHandler:(void (^)(NSInteger))handler
-    __attribute__((objc_direct));
-@end
-
-NS_ASSUME_NONNULL_END
-
-//--- doc.swift
-
-import Foundation
 
 @objc @implementation extension Doc {
   // Visibility comes from the Swift member's access, not the header.
@@ -194,3 +161,33 @@ import Foundation
 // An 'await' call still goes through the header, with a direct call.
 // DOC-DAG: call {{.*}}@"{{(\\01)?}}-[Doc loadWithCompletionHandler:]{{(D_thunk)?}}"(
 func viaAwait(_ d: Doc) async -> Int { await d.load() }
+
+// MARK: - Calls to a partly direct subscript
+
+// Swift calls each accessor as the header declares it: the direct getter by a
+// direct call, the plain setter by a message. Either ABI's callee is accepted.
+// SHELF-LABEL: define {{.*}}@"$s1M4moveyySo5ShelfCF"(
+// SHELF: call {{.*}}@"{{(\\01)?}}-[Shelf objectAtIndexedSubscript:]{{(D_thunk)?}}"(
+// SHELF: load {{.*}}@"\01L_selector(setObject:atIndexedSubscript:)"
+// SHELF-NEXT: call {{.*}}@objc_msgSend(
+func move(_ s: Shelf) { s[0] = s[1] }
+
+//--- header.swift
+
+import Foundation
+
+// These still call through the header. 'name()' returns 'String!' in Swift.
+// HEADER-LABEL: sil hidden [ossa] @$s1M8mismatchySSSo4CalcCF :
+// HEADER: function_ref @$sSo4CalcC4nameSSyFTo :
+func mismatch(_ c: Calc) -> String { c.name() }
+
+// Code that may be inlined into another module can't see the implementation.
+// HEADER-LABEL: sil [serialized] [ossa] @$s1M7inlinedSiyF :
+// HEADER: function_ref @$sSo4CalcC4makeSiyFZTo :
+@inlinable public func inlined() -> Int { Calc.make() }
+
+// So does a call whose block parameter differs from the header's in
+// '@Sendable'.
+// HEADER-LABEL: sil hidden [ossa] @$s1M8viaBlockyySo4CalcCF :
+// HEADER: function_ref @$sSo4CalcC3runyyyycFTo :
+func viaBlock(_ c: Calc) { c.run {} }
