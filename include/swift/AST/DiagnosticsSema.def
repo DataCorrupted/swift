@@ -2127,7 +2127,7 @@ ERROR(objc_implementation_required_attr_mismatch,none,
       "by the header",
       (const ValueDecl *, const ValueDecl *, bool))
 
-WARNING(objc_implementation_direct_symbol_hidden,none,
+GROUPED_WARNING(objc_implementation_direct_symbol_hidden,ObjCDirect,none,
         "the header exports %kind0 with 'visibility(\"default\")', but "
         "unless it's 'public', its direct symbol is exported only under "
         "'-enable-testing'",

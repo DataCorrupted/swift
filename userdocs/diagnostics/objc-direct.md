@@ -15,6 +15,9 @@ warning is on by default in a module that enables the `ObjCDirect` feature, and
 off by default in one that doesn't. Enable it with `-Wwarning ObjCDirect`, or
 make it an error with `-Werror ObjCDirect`.
 
+The group also has the warning for a direct member that a header exports with
+`visibility("default")`, when its `@objc @implementation` isn't `public`.
+
 ## Uses that need dynamic dispatch
 
 ```swift
