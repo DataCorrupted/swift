@@ -10,9 +10,17 @@ class NoFeatureClass: NSObject {
   public final func foo() { return }
   // expected-error@-2 {{'objcDirect' attribute is only valid when experimental feature ObjCDirect is enabled}}
 
-  // Checked first, so a method that is invalid for another reason still
-  // reports the missing feature.
+  // Checked first, so a 'dynamic' member still reports the missing feature.
   @objcDirect
-  public func nonFinal() { return }
+  public dynamic func dynamicMethod() { return }
   // expected-error@-2 {{'objcDirect' attribute is only valid when experimental feature ObjCDirect is enabled}}
+
+  // The rejected attribute doesn't make the member 'final'.
+  @objcDirect
+  open func notFinal() { return }
+  // expected-error@-2 {{'objcDirect' attribute is only valid when experimental feature ObjCDirect is enabled}}
+}
+
+class NoFeatureSubclass: NoFeatureClass {
+  override func notFinal() {}
 }

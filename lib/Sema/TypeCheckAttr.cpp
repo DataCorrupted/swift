@@ -1983,8 +1983,8 @@ void swift::diagnoseObjCDirectDesignatedInitInHeader(
 
 // Note the Feature::ObjCDirect requirement is not checked here: DeclAttr.def
 // declares it with DECL_ATTR_FEATURE_REQUIREMENT, so checkDeclAttributes()
-// diagnoses and strips the attribute before this ever runs. That is also what
-// keeps the feature gate ahead of every applicability rule below.
+// diagnoses and strips the attribute before this ever runs, ahead of each rule
+// below. isObjCDirectApplicable() checks the feature itself.
 void AttributeChecker::visitObjCDirectAttr(ObjCDirectAttr *attr) {
   // DeclAttr.def restricts the attribute to declarations that can be members
   // of an Objective-C class, so this cast cannot fail.

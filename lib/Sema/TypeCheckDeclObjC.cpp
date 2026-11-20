@@ -2965,6 +2965,11 @@ getObjCMethodConflictDecls(const SourceFile::ObjCMethodConflict &conflict,
 }
 
 bool swift::isObjCDirectApplicable(const ValueDecl *VD) {
+  // Without the feature, the attribute checker rejects the attribute, but the
+  // inference of '@objc' and 'final' can run first.
+  if (VD->getDeclContext()->getParentSourceFile() &&
+      !VD->getASTContext().LangOpts.hasFeature(Feature::ObjCDirect))
+    return false;
   if (isa<ConstructorDecl>(VD) || isa<DestructorDecl>(VD) ||
       isa<AccessorDecl>(VD) || isa<ProtocolDecl>(VD->getDeclContext()))
     return false;

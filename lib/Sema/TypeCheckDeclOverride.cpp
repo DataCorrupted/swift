@@ -2218,7 +2218,9 @@ static bool checkSingleOverride(ValueDecl *override, ValueDecl *base) {
     }
 
     base->diagnose(diag::overridden_here);
-    if (overridingFinal && base->isObjCDirect() && isObjCDirectApplicable(base))
+    auto *finalAttr = base->getAttrs().getAttribute<FinalAttr>();
+    if (overridingFinal && base->isObjCDirect() &&
+        isObjCDirectApplicable(base) && (!finalAttr || finalAttr->isImplicit()))
       base->diagnose(diag::objc_direct_implies_final, base);
 
     return true;

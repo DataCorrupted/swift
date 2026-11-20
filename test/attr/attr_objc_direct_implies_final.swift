@@ -33,7 +33,6 @@ class Base: NSObject {
 
   @objcDirect final func explicitlyFinal() {}
   // expected-note@-1 {{overridden declaration is here}}
-  // expected-note@-2 {{instance method 'explicitlyFinal()' is implicitly 'final' because of '@objcDirect'}}
 
   // 'static' already implies 'final'.
   @objcDirect static func shared() {}
