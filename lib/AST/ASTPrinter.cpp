@@ -1537,6 +1537,22 @@ void PrintAST::printAttributes(const Decl *D) {
     }
   }
 
+  // A compiler without '@objcDirect' gets '@nonobjc', e.g.
+  // '@nonobjc final func f()', so that it rejects dynamic uses of the member.
+  bool printAsNonObjC = false;
+  if (Options.SuppressObjCDirect) {
+    auto *VD = dyn_cast<ValueDecl>(D);
+    if (VD && VD->isObjCDirect()) {
+      printAsNonObjC = true;
+      scope.Options.ExcludeAttrList.push_back(DeclAttrKind::ObjC);
+      scope.Options.ExcludeAttrList.push_back(DeclAttrKind::ObjCDirect);
+      if (!isa<AccessorDecl>(VD)) {
+        Printer.printAttrName("@nonobjc");
+        Printer << " ";
+      }
+    }
+  }
+
   if (Options.PrintImplicitAttrs) {
 
     // Don't print a redundant 'final' if we are printing a 'static' decl.
@@ -1590,7 +1606,7 @@ void PrintAST::printAttributes(const Decl *D) {
 
     // If the declaration is implicitly @objc, print the attribute now.
     if (auto VD = dyn_cast<ValueDecl>(D)) {
-      if (VD->isObjC() && !isa<EnumElementDecl>(VD) &&
+      if (VD->isObjC() && !printAsNonObjC && !isa<EnumElementDecl>(VD) &&
           !attrs.hasAttribute<ObjCAttr>() && ABIRoleInfo(D).providesAPI()) {
         Printer.printAttrName("@objc");
         Printer << " ";
@@ -3683,6 +3699,12 @@ static void
 suppressingFeatureCAttribute(PrintOptions &options,
                                      llvm::function_ref<void()> action) {
   llvm::SaveAndRestore<bool> scope(options.SuppressCAttribute, true);
+  action();
+}
+
+static void suppressingFeatureObjCDirect(PrintOptions &options,
+                                         llvm::function_ref<void()> action) {
+  llvm::SaveAndRestore<bool> scope(options.SuppressObjCDirect, true);
   action();
 }
 

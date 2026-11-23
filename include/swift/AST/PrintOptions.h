@@ -467,6 +467,10 @@ public:
   /// Suppress printing of @c in favor of @_cdecl.
   bool SuppressCAttribute = false;
 
+  /// Print '@nonobjc' in place of '@objc @objcDirect' on a direct member, and
+  /// no '@objc' on its accessors.
+  bool SuppressObjCDirect = false;
+
   /// Suppress printing of Deinitable and ~Deinitable in the inheritance
   /// clauses of protocols.
   bool SuppressDeinitableProtocol = false;
