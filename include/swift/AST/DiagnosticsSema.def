@@ -8342,6 +8342,10 @@ GROUPED_ERROR(observe_keypath_property_objc_direct, ObjCDirect, none,
       "its accessors|always traps at runtime, because a key path through a "
       "direct property has no key-value coding string}3",
       (DeclName, DeclName, bool, bool))
+GROUPED_WARNING(observe_keypath_property_objc_direct_imported, ObjCDirect, none,
+      "observation of direct property %0 with KVO method %1 gets change "
+      "notifications only if its setter sends them",
+      (DeclName, DeclName))
 
 WARNING(default_magic_identifier_mismatch, none,
         "parameter %0 with default argument '%1' passed to parameter %2, whose "

@@ -6444,10 +6444,10 @@ static void maybeDiagnoseCallToKeyValueObserveMethod(const Expr *E,
       }
       for (auto [keyPathArg, lookedThrough] : keyPathArgs) {
         // A key path through a direct property has no key-value coding string,
-        // so the call would trap every time. Without the feature, only warn.
-        // An imported one keeps the string, and key-value coding reaches its
-        // instance variable unless this module implements it, but its direct
-        // setter still sends no KVO notification.
+        // so the call traps every time. An imported direct property keeps the
+        // string, and key-value coding reaches its instance variable unless
+        // this module implements it. But its direct setter sends no automatic
+        // notification.
         auto components = keyPathArg->getComponents();
         auto directComponent =
             llvm::find_if(components, [&](const KeyPathExpr::Component &c) {
@@ -6460,21 +6460,30 @@ static void maybeDiagnoseCallToKeyValueObserveMethod(const Expr *E,
                                !canKeyValueCodingReachStorage(var, M))));
             });
         if (directComponent != components.end()) {
-          auto *direct = directComponent->getDeclRef().getDecl();
-          bool isError = isObjCDirectMisuseError(direct);
-          // Only a Swift direct property loses the string.
-          bool hasNoString = direct->isObjCDirect();
-          C.Diags
-              .diagnose(expr->getLoc(),
-                        diag::observe_keypath_property_objc_direct,
-                        direct->getName(), fn->getName(),
-                        stringUse == KeyPathStringUse::KVC, hasNoString)
-              .highlight(directComponent->getLoc())
-              .warnUntilLanguageModeIf(!isError, LanguageMode::future);
+          auto *direct = cast<VarDecl>(directComponent->getDeclRef().getDecl());
+          // If Objective-C implements the property, its setter can send the
+          // notifications itself.
+          bool isWarning = canKeyValueCodingReachStorage(direct, M);
+          if (isWarning) {
+            C.Diags
+                .diagnose(expr->getLoc(),
+                          diag::observe_keypath_property_objc_direct_imported,
+                          direct->getName(), fn->getName())
+                .highlight(directComponent->getLoc());
+          } else {
+            // Only a Swift direct property loses the string.
+            bool hasNoString = direct->isObjCDirect();
+            C.Diags
+                .diagnose(expr->getLoc(),
+                          diag::observe_keypath_property_objc_direct,
+                          direct->getName(), fn->getName(),
+                          stringUse == KeyPathStringUse::KVC, hasNoString)
+                .highlight(directComponent->getLoc());
+          }
           // Skip the non-'@objc dynamic' warning, which would say the same,
           // unless the direct warning is ignored, as it is by default without
           // the feature.
-          if (isError ||
+          if (!isWarning ||
               C.Diags.isDiagnosticGroupEnabled(SF, DiagGroupID::ObjCDirect))
             continue;
         }

@@ -11,6 +11,10 @@ Misusing a member declared in Swift, or one that this module implements with
 `@objc @implementation`, is an error in every module. Misusing a member declared
 `objc_direct` in an Objective-C header is a warning until the next language
 mode, because existing code may already reach it through the runtime. The
+diagnostic for a key path through such a property, passed to
+`observe(_:options:changeHandler:)` or `publisher(for:options:)`, stays a
+warning in every language mode, because an Objective-C setter can send the
+change notifications itself. The
 warning is on by default in a module that enables the `ObjCDirect` feature, and
 off by default in one that doesn't. Enable it with `-Wwarning ObjCDirect`, or
 make it an error with `-Werror ObjCDirect`.

@@ -15,6 +15,9 @@
 // RUN: %target-swift-frontend -typecheck -verify -I %t \
 // RUN:   -import-objc-header %t/Gauge.h %t/client.swift \
 // RUN:   -Wwarning ObjCDirect -verify-additional-prefix warn-
+// RUN: %if swift7 %{ %target-swift-frontend -typecheck -verify -I %t \
+// RUN:   -import-objc-header %t/Gauge.h %t/client.swift -swift-version 7 \
+// RUN:   -Wwarning ObjCDirect -verify-additional-prefix warn- %}
 
 //--- Gauge.h
 
@@ -59,12 +62,12 @@ func observeModel(_ m: Model, _ g: Gauge, _ d: Dial) {
   _ = m.observe(\.child.value, options: [.new]) { _, _ in }
   // expected-error@-1 {{passing reference to direct property 'child' to KVO method 'observe(_:options:changeHandler:)' always traps at runtime}}
 
-  // An imported one keeps the string, but its direct setter never notifies.
-  // Code written before the feature may rely on it, so it's a warning.
+  // A header's direct property keeps the string, and its Objective-C setter can
+  // send the notifications itself. So it gets a warning.
   _ = g.observe(\.level, options: [.new]) { _, _ in }
-  // expected-warning@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
+  // expected-warning@-1 {{observation of direct property 'level' with KVO method 'observe(_:options:changeHandler:)' gets change notifications only if its setter sends them}}
   _ = d.observe(\.level, options: [.new]) { _, _ in }
-  // expected-warning@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
+  // expected-warning@-1 {{observation of direct property 'level' with KVO method 'observe(_:options:changeHandler:)' gets change notifications only if its setter sends them}}
 
   _ = m.observe(\.observable, options: [.new]) { _, _ in }
 }
@@ -184,9 +187,10 @@ func observeLibrary(_ m: LibModel) {
   // expected-error@-1 {{passing reference to direct property 'count' to KVO method 'observe(_:options:changeHandler:)' always traps at runtime, because a key path through a direct property has no key-value coding string}}
 }
 
-// For an imported one, it's just a warning. Enabling that warning replaces the
-// non-'@objc dynamic' one.
+// An imported one gets a warning in every language mode.
 func observeImported(_ g: Gauge) {
   _ = g.observe(\.level, options: [.new]) { _, _ in }
-  // expected-warn-warning@-1 {{passing reference to direct property 'level' to KVO method 'observe(_:options:changeHandler:)' does not work at runtime, because key-value coding cannot find its accessors}}
+  // expected-warn-warning@-1 {{observation of direct property 'level' with KVO method 'observe(_:options:changeHandler:)' gets change notifications only if its setter sends them}}
+  _ = g.publisher(for: \.level)
+  // expected-warn-warning@-1 {{observation of direct property 'level' with KVO method 'publisher(for:options:)' gets change notifications only if its setter sends them}}
 }
