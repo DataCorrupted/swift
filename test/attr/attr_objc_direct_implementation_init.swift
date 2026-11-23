@@ -141,17 +141,21 @@ import Foundation
 import Foundation
 
 // A direct convenience initializer skips nothing.
-class WidgetChild: Widget {}
+class WidgetChild: Widget { var count = 0 }
 
 class Sub: Base {
   // expected-feature-warning@-1 {{Objective-C code can initialize 'Sub' with direct designated initializer 'init(seed:)' of 'Base', which skips the initializers of 'Sub'}}
   var helper = NSObject()
 }
-class TaggedLeaf: TaggedMid {}
+// A subclass that declares no stored property and no designated initializer
+// has no initialization to skip, also if its superclass has some.
+class Plain: Base {}
+class SubChild: Sub {}
+class TaggedLeaf: TaggedMid { var count = 0 }
 // expected-feature-warning@-1 {{Objective-C code can initialize 'TaggedLeaf' with direct designated initializer 'init(seed:)' of 'Base', which skips the initializers of 'TaggedLeaf'}}
-class GadgetChild: Gadget {}
+class GadgetChild: Gadget { var count = 0 }
 // expected-feature-warning@-1 {{Objective-C code can initialize 'GadgetChild' with direct designated initializer 'init(tag:)' of 'Gadget', which skips the initializers of 'GadgetChild'}}
-class SprocketChild: Sprocket {}
+class SprocketChild: Sprocket { var count = 0 }
 // expected-feature-warning@-1 {{Objective-C code can initialize 'SprocketChild' with direct designated initializer 'init(size:)' of 'Sprocket', which skips the initializers of 'SprocketChild'}}
 
 extension Base {
@@ -165,8 +169,10 @@ func use() {
   _ = TaggedLeaf(seed: 1)
 }
 
-@objc @implementation extension ImplSub {}
-// expected-feature-warning@-1 {{Objective-C code can initialize 'ImplSub' with direct designated initializer 'init(seed:)' of 'Base', which skips the initializers of 'ImplSub'}}
+@objc @implementation extension ImplSub {
+  // expected-feature-warning@-1 {{Objective-C code can initialize 'ImplSub' with direct designated initializer 'init(seed:)' of 'Base', which skips the initializers of 'ImplSub'}}
+  final var count = 0
+}
 
 //--- ImplBase.h
 
@@ -176,7 +182,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface ImplBase : NSObject
 - (instancetype)initWithSeed:(NSInteger)seed __attribute__((objc_direct))
     NS_DESIGNATED_INITIALIZER;
-// expected-note@-2 2 {{remove 'NS_DESIGNATED_INITIALIZER' from 'init(seed:)'; 'ImplBase' needs a designated initializer that isn't direct}}
+// expected-note@-2 {{remove 'NS_DESIGNATED_INITIALIZER' from 'init(seed:)'; 'ImplBase' needs a designated initializer that isn't direct}}
 // expected-note@-3 {{declare 'init(seed:)' in a named category implemented in Objective-C, or remove 'objc_direct' from it in the header}}
 - (instancetype)init NS_UNAVAILABLE;
 @end
@@ -195,8 +201,9 @@ import Foundation
 }
 
 // The warning reads the header's declaration, not the implementation.
-class ImplBaseChild: ImplBase {}
+class ImplBaseChild: ImplBase { var count = 0 }
 // expected-warning@-1 {{Objective-C code can initialize 'ImplBaseChild' with direct designated initializer 'init(seed:)' of 'ImplBase', which skips the initializers of 'ImplBaseChild'}}
 
+// An implementation with no stored property and no designated initializer has
+// no initialization to skip.
 @objc @implementation extension ImplBaseSub {}
-// expected-warning@-1 {{Objective-C code can initialize 'ImplBaseSub' with direct designated initializer 'init(seed:)' of 'ImplBase', which skips the initializers of 'ImplBaseSub'}}

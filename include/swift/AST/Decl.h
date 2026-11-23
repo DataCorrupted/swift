@@ -5693,6 +5693,12 @@ public:
   /// from its superclass.
   bool inheritsSuperclassInitializers() const;
 
+  /// Returns true if this class declares a stored property or a designated
+  /// initializer, otherwise false. The storage of a 'lazy' property or of a
+  /// property wrapper counts, but an implicit initializer does not. For an
+  /// imported class, the '@objc @implementation' declares them.
+  bool declaresStoredPropertyOrDesignatedInit() const;
+
   /// Walks the class hierarchy starting from this class, checking various
   /// conditions.
   AncestryOptions checkAncestry() const;

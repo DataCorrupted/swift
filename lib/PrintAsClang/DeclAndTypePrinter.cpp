@@ -3152,6 +3152,24 @@ static bool excludeForObjCImplementation(const ValueDecl *VD) {
   return false;
 }
 
+/// Returns true if \p VD is the implicit override of a direct initializer, or
+/// of an initializer that this function excludes, in a class with no stored
+/// property and no designated initializer, otherwise false. Clang rejects a
+/// redeclaration of a direct method, and such a class has no initialization
+/// that the inherited initializer skips.
+static bool excludeForObjCDirectInit(const ValueDecl *VD) {
+  auto *init = dyn_cast<ConstructorDecl>(VD);
+  if (!init || !init->isImplicit())
+    return false;
+  auto *overridden = init->getOverriddenDecl();
+  auto *classDecl = init->getDeclContext()->getSelfClassDecl();
+  if (!overridden || !classDecl ||
+      classDecl->declaresStoredPropertyOrDesignatedInit())
+    return false;
+  return overridden->isObjCDirectDispatched() ||
+         excludeForObjCDirectInit(overridden);
+}
+
 bool swift::hasExposeNotCxxAttr(const ValueDecl *VD) {
   for (const auto *attr : VD->getAttrs().getAttributes<ExposeAttr>())
     if (attr->getExposureKind() == ExposureKind::NotCxx)
@@ -3274,6 +3292,9 @@ bool DeclAndTypePrinter::shouldInclude(const ValueDecl *VD,
     return false;
 
   if (excludeForObjCImplementation(VD))
+    return false;
+
+  if (excludeForObjCDirectInit(VD))
     return false;
 
   return true;

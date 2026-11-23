@@ -3048,6 +3048,11 @@ void swift::diagnoseObjCDirectDesignatedInitAncestor(const ClassDecl *classDecl,
                           sourceFile, DiagGroupID::ObjCDirect)))
     return;
 
+  // A class that declares neither has no initialization to skip, e.g.
+  // 'class Sub: Base {}'.
+  if (!classDecl->declaresStoredPropertyOrDesignatedInit())
+    return;
+
   for (auto *ancestor = classDecl->getSuperclassDecl(); ancestor;
        ancestor = ancestor->getSuperclassDecl()) {
     if (!ancestor->hasClangNode())

@@ -228,7 +228,8 @@ bool isObjCDirectByMembersBlock(const ValueDecl *decl);
 /// '@objc @implementation' implements, at \p where, if an Objective-C
 /// ancestor declares a direct designated initializer. Objective-C code can run
 /// that initializer on an instance of \p classDecl, e.g. through a factory
-/// method, which skips the initializers of \p classDecl.
+/// method, which skips the initializers of \p classDecl. A class that declares
+/// no stored property and no designated initializer gets no diagnostic.
 void diagnoseObjCDirectDesignatedInitAncestor(const ClassDecl *classDecl,
                                               const Decl *where);
 

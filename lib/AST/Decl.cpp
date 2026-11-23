@@ -7451,6 +7451,22 @@ bool ClassDecl::inheritsSuperclassInitializers() const {
       ctx.evaluator, InheritsSuperclassInitializersRequest{mutableThis}, false);
 }
 
+bool ClassDecl::declaresStoredPropertyOrDesignatedInit() const {
+  if (!getStoredProperties().empty())
+    return true;
+  // A designated initializer that the class declares is in its body, or in
+  // the '@objc @implementation' of an imported class.
+  auto *mutableThis = const_cast<ClassDecl *>(this);
+  auto *body = mutableThis->getImplementationContext()->getAsGenericContext();
+  return llvm::any_of(
+      mutableThis->lookupDirect(DeclBaseName::createConstructor()),
+      [&](ValueDecl *member) {
+        auto *init = dyn_cast<ConstructorDecl>(member);
+        return init && init->getDeclContext() == body &&
+               init->isDesignatedInit() && !init->isImplicit();
+      });
+}
+
 AncestryOptions ClassDecl::checkAncestry() const {
   return AncestryOptions(evaluateOrDefault(getASTContext().evaluator,
                            ClassAncestryFlagsRequest{const_cast<ClassDecl *>(this)},

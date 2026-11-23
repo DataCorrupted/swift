@@ -77,17 +77,20 @@ when an Objective-C ancestor declares a direct designated initializer:
 // Base.h: - (instancetype)initWithValue:(NSInteger)value
 //             __attribute__((objc_direct)) NS_DESIGNATED_INITIALIZER;
 
-class Sub: Base {}
+class Sub: Base { var count = 0 }
 // warning: Objective-C code can initialize 'Sub' with direct designated
 //          initializer 'init(value:)' of 'Base', which skips the initializers of 'Sub'
 ```
 
 The warning becomes an error in the next language mode. A direct initializer
 that a category declares, on a class whose header marks no designated
-initializer, isn't counted.
+initializer, isn't counted. A subclass that declares no stored property and no
+designated initializer gets no warning, because it has no initialization to
+skip.
 
 If such an initializer is designated, a generated header can't declare a Swift
-subclass for Objective-C: it redeclares the initializer, and Clang rejects that
+subclass that declares a stored property or a designated initializer: it
+redeclares the initializer, and Clang rejects that
 with "cannot override a method that is declared direct by a superclass". Keep
 such a subclass out of the header, for example by making it `private` or
 `fileprivate`; an app target's header declares `internal` classes too.
